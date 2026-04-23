@@ -6,7 +6,6 @@
 
 # Python
 __pycache__/
-*.py[cod]
 *$py.class
 *.egg
 *.egg-info/
@@ -38,7 +37,6 @@ build_wls/
 build_win/
 py312/
 py312_wls/
-
 
 
 
