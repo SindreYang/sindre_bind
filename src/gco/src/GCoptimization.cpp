@@ -1524,7 +1524,7 @@ void GCoptimizationGridGraph::computeNeighborWeights(EnergyTermType *vCosts,Ener
 
 GCoptimizationGeneralGraph::GCoptimizationGeneralGraph(SiteID num_sites,LabelID num_labels):GCoptimization(num_sites,num_labels)
 {
-	assert( num_sites > 1 && num_labels > 1 );
+	assert( num_sites >= 1 && num_labels > 1 );
 
 	m_neighborsIndexes = 0;
 	m_neighborsWeights = 0;
@@ -1876,3 +1876,4 @@ GCoptimization::SiteID GCoptimization::DataCostFnSparse::queryActiveSitesExpansi
 	}
 	return count;
 }
+

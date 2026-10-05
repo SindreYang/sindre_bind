@@ -40,3 +40,12 @@ py312_wls/
 
 
 
+
+
+# Generated native distributions
+*.so
+*.pyd
+*.whl
+*.tar.gz
+dist/
+wheelhouse/

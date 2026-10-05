@@ -71,15 +71,14 @@ void TMesh::error(const char *msg, ...)
  static char fmt[2048], fms[4096];
  va_list ap;
  va_start(ap, msg);
- strcpy(fmt,"\nERROR- ");
- strcat(fmt,msg);
- vsprintf(fms,fmt,ap);
+ vsnprintf(fms, sizeof(fms), msg, ap);
+ va_end(ap);
 
  if (display_message != NULL)
   display_message(fms, DISPMSG_ACTION_ERRORDIALOG);
  else
  {
-  fprintf(stderr,fms);
+  fprintf(stderr,"%s",fms);
   throw  fms;
   //exit(-1);
  }
@@ -93,9 +92,7 @@ void TMesh::warning(const char *msg, ...)
  static char fmt[2048], fms[4096];
  va_list ap;
  va_start(ap, msg);
- strcpy(fmt,"WARNING- ");
- strcat(fmt,msg);
- vsprintf(fms,fmt,ap);
+ vsnprintf(fms, sizeof(fms), msg, ap);
 
  if (display_message != NULL) 
   display_message(fms, DISPMSG_ACTION_PUTMESSAGE);
@@ -113,14 +110,12 @@ void TMesh::info(const char *msg, ...)
  static char fmt[2048], fms[4096];
  va_list ap;
  va_start(ap, msg);
- strcpy(fmt,"INFO- ");
- strcat(fmt,msg);
- vsprintf(fms,fmt,ap);
+ vsnprintf(fms, sizeof(fms), msg, ap);
 
  if (display_message != NULL) 
   display_message(fms, DISPMSG_ACTION_PUTMESSAGE);
  else
-  printf(fms);
+  printf("%s",fms);
 
  va_end(ap);
 }
@@ -161,8 +156,7 @@ void TMesh::report_progress(const char *msg, ...)
  {
   va_list ap;
   va_start(ap, msg);
-  strcpy(fmt+1,msg);
-  vsprintf(fms,fmt,ap);
+  vsnprintf(fms, sizeof(fms), msg, ap);
 
   if (display_message != NULL) 
    display_message(fms, DISPMSG_ACTION_PUTPROGRESS);
@@ -258,3 +252,4 @@ void TMesh::printElapsedTime(bool reset)
 }
 
 } //namespace T_MESH
+
