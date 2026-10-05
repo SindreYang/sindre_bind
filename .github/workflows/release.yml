@@ -11,7 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        # Windows wheel compilation currently exceeds the hosted-runner limit;
+        # keep Windows validation in ci.yml and publish the verified Linux wheel
+        # and source distribution here.
+        os: [ubuntu-24.04]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
