@@ -42,5 +42,5 @@ addopts = "-ra"
 build = "cp312-* cp313-* cp314-*"
 skip = "*-musllinux* *-win32 *-manylinux_i686 *-manylinux_aarch64 *t-*"
 archs = ["auto64"]
-test-requires = ["pytest>=8"]
-test-command = "python -m pytest {project}/tests -q"
+test-requires = ["pytest>=8", "pytest-timeout>=2.3"]
+test-command = "python -m pytest {project}/tests -q --timeout=120"
