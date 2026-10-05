@@ -30,7 +30,9 @@ cmake.build-type = "Release"
 wheel.packages = ["python/sindre_bind"]
 sdist.include = ["/CMakeLists.txt", "/src/**", "/python/**/*.py", "/tests/*.py", "/docs/**", "/README.md", "/pyproject.toml"]
 sdist.exclude = ["outputs/**", "dist/**", "build/**", ".github/**", ".pytest_cache/**", "**/__pycache__/**", "**/*.pyc"]
-build.tool-args = ["-j2"]
+
+[tool.scikit-build.env]
+CMAKE_BUILD_PARALLEL_LEVEL = "2"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
