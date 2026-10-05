@@ -365,8 +365,8 @@ bool Basic_TMesh::rebuildConnectivity(bool fixconnectivity) //!< AMF_CHANGE 1.1>
   triangles[i*3+2] = (j_voidint)t->v3()->info;
   i++;
  }
- T.freeNodes();
- E.freeNodes();
+ while (T.numels()) delete static_cast<Triangle*>(T.popHead());
+ while (E.numels()) delete static_cast<Edge*>(E.popHead());
  int v1,v2,v3;
  for (i = 0; i<nt; i++)
  {
@@ -377,7 +377,7 @@ bool Basic_TMesh::rebuildConnectivity(bool fixconnectivity) //!< AMF_CHANGE 1.1>
  }
 
  for (i=0; i<V.numels(); i++) delete(var[i]);
- delete var;
+ delete [] var;
  delete [] triangles;
 
  if(fixconnectivity)	return fixConnectivity();
@@ -1054,3 +1054,4 @@ bool Basic_TMesh::meshclean(int max_iters, int inner_loops)
 }
 
 } //namespace T_MESH
+

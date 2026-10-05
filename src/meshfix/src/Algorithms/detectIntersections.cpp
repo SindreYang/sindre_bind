@@ -365,7 +365,7 @@ void remints_selectTrianglesInCubes(Basic_TMesh *tin)
 	 if (IS_BIT(t->v1(), 5) || IS_BIT(t->v2(), 5) || IS_BIT(t->v3(), 5)) MARK_VISIT(t);
  }
  FOREACHVVVERTEX((&(tin->V)), v, n) UNMARK_BIT(v, 5);
- loc.freeNodes();
+ while (loc.numels()) delete static_cast<Point*>(loc.popHead());
 }
 
 
@@ -393,3 +393,4 @@ bool Basic_TMesh::strongIntersectionRemoval(int max_iters)
 }
 
 } //namespace T_MESH
+

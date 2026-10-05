@@ -9,6 +9,7 @@
 #include <exception>
 #include <cmath>
 #include <vector>
+#include <set>
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -36,7 +37,7 @@ constexpr int MAX_ENERGY_TERM = 1000000000;  // 与库内部一致
 // Helper: scale and round floating-point array to integer, with overflow check
 // -----------------------------------------------------------------------------
 template<typename T>
-std::vector<int> ScaleAndRound(py::array_t<T> arr, int scale, const char* name) {
+std::vector<int> ScaleAndRound(py::array_t<T, py::array::c_style | py::array::forcecast> arr, int scale, const char* name) {
     py::buffer_info buf = arr.request();
     if (buf.ndim != 1 && buf.ndim != 2) {
         throw std::invalid_argument("Array must be 1D or 2D");
@@ -59,7 +60,7 @@ std::vector<int> ScaleAndRound(py::array_t<T> arr, int scale, const char* name) 
     if constexpr (std::is_floating_point_v<T>) {
         for (size_t i = 0; i < size; ++i) {
             double val = static_cast<double>(data[i]) * scale;
-            if (val > MAX_ENERGY_TERM || val < -MAX_ENERGY_TERM) {
+            if (!std::isfinite(val) || val > MAX_ENERGY_TERM || val < -MAX_ENERGY_TERM) {
                 throw std::overflow_error("Energy term too large after scaling");
             }
             result[i] = static_cast<int>(std::round(val));
@@ -91,6 +92,14 @@ std::vector<int> ScaleAndRound(py::array_t<T> arr, int scale, const char* name) 
 // -----------------------------------------------------------------------------
 // GCOWrapper class – RAII wrapper for GCoptimizationGeneralGraph
 // -----------------------------------------------------------------------------
+static long long checked_cost(double cost, int scale) {
+    double value = cost * scale;
+    if (!std::isfinite(value) || std::abs(value) > MAX_ENERGY_TERM) {
+        throw std::overflow_error("Cost must be finite and within the supported range");
+    }
+    return static_cast<long long>(std::round(value));
+}
+
 class GCOWrapper {
 public:
     using SiteID = GCoptimization::SiteID;
@@ -100,7 +109,9 @@ public:
     /// Constructor
     GCOWrapper(SiteID num_sites, LabelID num_labels)
         : num_sites_(num_sites), num_labels_(num_labels) {
-        std::srand(0);
+        if (num_sites < 1 || num_labels < 2) {
+            throw std::invalid_argument("Graph requires at least one site and two labels");
+        }
         try {
             gco_ = new GCoptimizationGeneralGraph(num_sites, num_labels);
 #if GCO_DEBUG
@@ -141,7 +152,7 @@ public:
         } else if (unary.dtype().is(py::dtype::of<int>()) ||
                    unary.dtype().is(py::dtype::of<long>()) ||
                    unary.dtype().is(py::dtype::of<long long>())) {
-            data_cost_storage_ = ScaleAndRound<int>(unary, 1, "unary(int)");
+            data_cost_storage_ = ScaleAndRound<long long>(unary, 1, "unary(int)");
         } else {
             throw std::invalid_argument("Unsupported dtype for unary cost");
         }
@@ -153,14 +164,19 @@ public:
 
     /// Set data cost for a single site and label.
     void set_site_data_cost(SiteID site, LabelID label, double cost) {
-        if (site >= num_sites_ || label >= num_labels_) {
+        if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
             throw std::out_of_range("Site or label index out of bounds");
         }
-        long long scaled = static_cast<long long>(std::round(cost * UNARY_SCALE));
+        long long scaled = checked_cost(cost, UNARY_SCALE);
         if (scaled > MAX_ENERGY_TERM || scaled < -MAX_ENERGY_TERM) {
             throw std::overflow_error("Energy term too large after scaling");
         }
-        gco_->setDataCost(site, label, static_cast<int>(scaled));
+        if (!data_cost_storage_.empty()) {
+            data_cost_storage_[static_cast<size_t>(site) * num_labels_ + label] = static_cast<int>(scaled);
+            gco_->setDataCost(data_cost_storage_.data());
+        } else {
+            gco_->setDataCost(site, label, static_cast<int>(scaled));
+        }
 #if GCO_DEBUG
         std::cout << "[DEBUG] setSiteDataCost: site=" << site << ", label=" << label
                   << ", cost=" << cost << " -> scaled=" << scaled << std::endl;
@@ -169,16 +185,20 @@ public:
 
     /// Add an edge between two sites.
     void set_neighbor_pair(SiteID s1, SiteID s2, double weight) {
-        if (s1 >= num_sites_ || s2 >= num_sites_ || s1 >= s2) {
+        if (s1 < 0 || s1 >= num_sites_ || s2 < 0 || s2 >= num_sites_ || s1 >= s2) {
             throw std::invalid_argument(
                 "Invalid neighbor pair: s1=" + std::to_string(s1) +
                 ", s2=" + std::to_string(s2) + " (s1 < s2 required)");
         }
-        long long scaled = static_cast<long long>(std::round(weight * PAIRWISE_SCALE));
+        long long scaled = checked_cost(weight, PAIRWISE_SCALE);
         if (scaled > MAX_ENERGY_TERM || scaled < -MAX_ENERGY_TERM) {
             throw std::overflow_error("Edge weight too large after scaling");
         }
+        check_weight(scaled);
+        if (edges_.count({s1,s2})) throw std::invalid_argument("Duplicate graph edge");
         gco_->setNeighbors(s1, s2, static_cast<int>(scaled));
+        edges_.insert({s1,s2});
+        max_weight_ = std::max(max_weight_, scaled);
 #if GCO_DEBUG
         std::cout << "[DEBUG] setNeighborPair: (" << s1 << "," << s2 << ") weight="
                   << weight << " -> scaled=" << scaled << std::endl;
@@ -186,8 +206,8 @@ public:
     }
 
     /// Batch set edges.
-    void set_all_neighbors(py::array_t<SiteID> sites1,
-                           py::array_t<SiteID> sites2,
+    void set_all_neighbors(py::array_t<long long, py::array::c_style | py::array::forcecast> sites1,
+                           py::array_t<long long, py::array::c_style | py::array::forcecast> sites2,
                            py::array weights) {
         py::buffer_info buf1 = sites1.request();
         py::buffer_info buf2 = sites2.request();
@@ -195,9 +215,18 @@ public:
             throw std::invalid_argument("sites1 and sites2 must be 1D arrays of equal length");
         }
         size_t n = buf1.size;
-        SiteID* s1 = static_cast<SiteID*>(buf1.ptr);
-        SiteID* s2 = static_cast<SiteID*>(buf2.ptr);
+        long long* s1 = static_cast<long long*>(buf1.ptr);
+        long long* s2 = static_cast<long long*>(buf2.ptr);
 
+        auto weight_buf = weights.request();
+        if (weight_buf.ndim != 1 || static_cast<size_t>(weight_buf.size) != n) {
+            throw std::invalid_argument("weights must be a 1D array with one value per edge");
+        }
+        for (size_t i = 0; i < n; ++i) {
+            if (s1[i] < 0 || s2[i] < 0 || s1[i] >= s2[i] || s2[i] >= num_sites_) {
+                throw std::invalid_argument("Each edge must satisfy 0 <= site1 < site2 < num_sites");
+            }
+        }
         std::vector<int> scaled_weights(n);
         if (weights.dtype().is(py::dtype::of<double>())) {
             auto w = ScaleAndRound<double>(weights, PAIRWISE_SCALE, "edge_weights(double)");
@@ -208,16 +237,23 @@ public:
         } else if (weights.dtype().is(py::dtype::of<int>()) ||
                    weights.dtype().is(py::dtype::of<long>()) ||
                    weights.dtype().is(py::dtype::of<long long>())) {
-            auto w = ScaleAndRound<int>(weights, 1, "edge_weights(int)");
+            auto w = ScaleAndRound<long long>(weights, 1, "edge_weights(int)");
             std::copy(w.begin(), w.end(), scaled_weights.begin());
         } else {
             throw std::invalid_argument("Unsupported dtype for edge weights");
         }
 
+        std::set<std::pair<SiteID,SiteID>> pending;
         for (size_t i = 0; i < n; ++i) {
-            if (s1[i] < s2[i] && s1[i] < num_sites_ && s2[i] < num_sites_) {
-                gco_->setNeighbors(s1[i], s2[i], scaled_weights[i]);
-            }
+            check_weight(scaled_weights[i]);
+            auto pair = std::make_pair(static_cast<SiteID>(s1[i]),static_cast<SiteID>(s2[i]));
+            if (edges_.count(pair) || !pending.insert(pair).second)
+                throw std::invalid_argument("Duplicate graph edge");
+        }
+        for (size_t i = 0; i < n; ++i) {
+            gco_->setNeighbors(s1[i], s2[i], scaled_weights[i]);
+            edges_.insert({s1[i],s2[i]});
+            max_weight_ = std::max(max_weight_, static_cast<long long>(scaled_weights[i]));
         }
 #if GCO_DEBUG
         std::cout << "[DEBUG] setAllNeighbors: added " << n << " edges" << std::endl;
@@ -235,17 +271,27 @@ public:
                 ", " + std::to_string(num_labels_) + ")");
         }
 
+        std::vector<int> candidate;
         if (smooth.dtype().is(py::dtype::of<double>())) {
-            smooth_cost_storage_ = ScaleAndRound<double>(smooth, SMOOTH_SCALE, "smooth(double)");
+            candidate = ScaleAndRound<double>(smooth, SMOOTH_SCALE, "smooth(double)");
         } else if (smooth.dtype().is(py::dtype::of<float>())) {
-            smooth_cost_storage_ = ScaleAndRound<float>(smooth, SMOOTH_SCALE, "smooth(float)");
+            candidate = ScaleAndRound<float>(smooth, SMOOTH_SCALE, "smooth(float)");
         } else if (smooth.dtype().is(py::dtype::of<int>()) ||
                    smooth.dtype().is(py::dtype::of<long>()) ||
                    smooth.dtype().is(py::dtype::of<long long>())) {
-            smooth_cost_storage_ = ScaleAndRound<int>(smooth, 1, "smooth(int)");
+            candidate = ScaleAndRound<long long>(smooth, 1, "smooth(int)");
         } else {
             throw std::invalid_argument("Unsupported dtype for smooth cost");
         }
+        long long maximum = 0;
+        for (int value : candidate) {
+            if (value < 0) throw std::invalid_argument("Smooth costs must be nonnegative");
+            maximum = std::max(maximum, static_cast<long long>(value));
+        }
+        if (maximum * max_weight_ > MAX_ENERGY_TERM)
+            throw std::overflow_error("Edge weight times smooth cost exceeds supported range");
+        smooth_cost_storage_ = std::move(candidate);
+        max_smooth_ = maximum;
         gco_->setSmoothCost(smooth_cost_storage_.data());
 #if GCO_DEBUG
         std::cout << "[DEBUG] setSmoothCost called, pointer=" << smooth_cost_storage_.data() << std::endl;
@@ -254,14 +300,22 @@ public:
 
     /// Set smooth cost for a specific label pair.
     void set_pair_smooth_cost(LabelID l1, LabelID l2, double cost) {
-        if (l1 >= num_labels_ || l2 >= num_labels_) {
+        if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
-        long long scaled = static_cast<long long>(std::round(cost * SMOOTH_SCALE));
+        long long scaled = checked_cost(cost, SMOOTH_SCALE);
         if (scaled > MAX_ENERGY_TERM || scaled < -MAX_ENERGY_TERM) {
             throw std::overflow_error("Smooth cost too large after scaling");
         }
-        gco_->setSmoothCost(l1, l2, static_cast<int>(scaled));
+        if (scaled < 0 || scaled * max_weight_ > MAX_ENERGY_TERM)
+            throw std::overflow_error("Smooth cost times edge weight exceeds supported range");
+        if (!smooth_cost_storage_.empty()) {
+            smooth_cost_storage_[static_cast<size_t>(l1) * num_labels_ + l2] = static_cast<int>(scaled);
+            gco_->setSmoothCost(smooth_cost_storage_.data());
+        } else {
+            gco_->setSmoothCost(l1, l2, static_cast<int>(scaled));
+        }
+        max_smooth_ = std::max(max_smooth_, scaled);
 #if GCO_DEBUG
         std::cout << "[DEBUG] setPairSmoothCost: (" << l1 << "," << l2 << ") cost="
                   << cost << " -> scaled=" << scaled << std::endl;
@@ -278,10 +332,12 @@ public:
             py::gil_scoped_acquire acquire;
             try {
                 double val = self->smooth_func_(s1, s2, l1, l2).cast<double>();
-                long long scaled = static_cast<long long>(std::round(val * SMOOTH_SCALE));
+                long long scaled = checked_cost(val, SMOOTH_SCALE);
                 if (scaled > MAX_ENERGY_TERM || scaled < -MAX_ENERGY_TERM) {
                     throw std::overflow_error("Smooth cost too large after scaling");
                 }
+                if (scaled < 0 || scaled * self->max_weight_ > MAX_ENERGY_TERM)
+                    throw std::overflow_error("Callback cost times edge weight exceeds supported range");
                 return static_cast<GCoptimization::EnergyTermType>(scaled);
             } catch (const std::exception& e) {
                 PyErr_SetString(PyExc_RuntimeError, e.what());
@@ -315,7 +371,7 @@ public:
 
     /// Perform one alpha-expansion move for a specific label.
     bool expansion_on_alpha(LabelID label) {
-        if (label >= num_labels_) {
+        if (label < 0 || label >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
         bool result = gco_->alpha_expansion(label);
@@ -346,7 +402,7 @@ public:
 
     /// Perform a single alpha-beta swap move.
     void alpha_beta_swap(LabelID l1, LabelID l2) {
-        if (l1 >= num_labels_ || l2 >= num_labels_) {
+        if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
         gco_->alpha_beta_swap(l1, l2);
@@ -372,7 +428,7 @@ public:
     }
 
     LabelID get_label_at_site(SiteID site) {
-        if (site >= num_sites_) {
+        if (site < 0 || site >= num_sites_) {
             throw std::out_of_range("Site index out of bounds");
         }
         return gco_->whatLabel(site);
@@ -387,7 +443,7 @@ public:
     }
 
     void init_label_at_site(SiteID site, LabelID label) {
-        if (site >= num_sites_ || label >= num_labels_) {
+        if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
             throw std::out_of_range("Site or label index out of bounds");
         }
         gco_->setLabel(site, label);
@@ -397,6 +453,13 @@ public:
     LabelID num_labels() const { return num_labels_; }
 
 private:
+    void check_weight(long long weight) const {
+        if (weight < 0) throw std::invalid_argument("Edge weight must be nonnegative");
+        if (weight * max_smooth_ > MAX_ENERGY_TERM)
+            throw std::overflow_error("Edge weight times smooth cost exceeds supported range");
+    }
+    long long max_weight_ = 1, max_smooth_ = 1;
+    std::set<std::pair<SiteID,SiteID>> edges_;
     GCoptimizationGeneralGraph* gco_ = nullptr;
     SiteID num_sites_ = 0;
     LabelID num_labels_ = 0;
@@ -412,7 +475,9 @@ py::array_t<GCoptimization::SiteID> get_images_edges_vh(int height, int width) {
     if (height <= 0 || width <= 0) {
         throw std::invalid_argument("Height and width must be positive");
     }
-    size_t edge_count = static_cast<size_t>((height - 1) * width + height * (width - 1));
+    if (static_cast<long long>(height) * width > std::numeric_limits<int>::max())
+        throw std::overflow_error("Grid has too many sites");
+    size_t edge_count = static_cast<size_t>(height - 1) * width + static_cast<size_t>(height) * (width - 1);
     std::vector<size_t> shape = {edge_count, 2};
     py::array_t<GCoptimization::SiteID> result(shape);
     auto buf = result.mutable_unchecked<2>();
@@ -446,7 +511,9 @@ py::array_t<GCoptimization::SiteID> get_images_edges_diag(int height, int width)
     if (height <= 1 || width <= 1) {
         throw std::invalid_argument("Height and width must be at least 2 for diagonal edges");
     }
-    size_t edge_count = 2 * static_cast<size_t>((height - 1) * (width - 1));
+    if (static_cast<long long>(height) * width > std::numeric_limits<int>::max())
+        throw std::overflow_error("Grid has too many sites");
+    size_t edge_count = 2 * static_cast<size_t>(height - 1) * (width - 1);
     std::vector<size_t> shape = {edge_count, 2};
     py::array_t<GCoptimization::SiteID> result(shape);
     auto buf = result.mutable_unchecked<2>();
@@ -481,6 +548,10 @@ py::array_t<GCoptimization::SiteID> get_images_edges_diag(int height, int width)
 // -----------------------------------------------------------------------------
 PYBIND11_MODULE(gco, m) {
     m.doc() = "Graph cuts for multi-label energy minimization (pybind11 wrapper).";
+    py::register_local_exception_translator([](std::exception_ptr p) {
+        try { if (p) std::rethrow_exception(p); }
+        catch (const GCException& e) { PyErr_SetString(PyExc_ValueError, e.message); }
+    });
 
     py::class_<GCOWrapper>(m, "GCO")
         .def(py::init<GCoptimization::SiteID, GCoptimization::LabelID>(),

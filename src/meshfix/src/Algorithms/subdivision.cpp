@@ -142,7 +142,7 @@ void Basic_TMesh::loopSubdivision(bool midpoint)
   }
  }
 
- nvs.freeNodes();
+ while (nvs.numels()) delete static_cast<loopSplit*>(nvs.popHead());
 
  FOREACHEDGE(e, n)
   if (IS_VISITED2(e))
@@ -166,3 +166,4 @@ void Basic_TMesh::loopSubdivision(bool midpoint)
 
  FOREACHEDGE(e, n) UNMARK_BIT(e, 3);
 }
+

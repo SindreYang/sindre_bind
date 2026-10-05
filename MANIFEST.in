@@ -1,4 +1,0 @@
-#包含 outputs/sindre_bind/ 下所有的 .pyd 和 .so 文件（递归）
-recursive-include outputs/sindre_bind *.pyd *.so
-# 如果你还需要包含 __init__.py 等 Python 源文件，它们通常已经被自动包含，但也可以显式写上：
-recursive-include outputs/sindre_bind *.py

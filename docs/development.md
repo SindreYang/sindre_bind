@@ -1,0 +1,54 @@
+# 开发与发布
+
+## 本地检查
+
+Linux：`bash scripts/build.sh`；Windows：`scripts\build.bat`。
+也可以使用当前虚拟环境运行 `python -m pip install '.[test]'` 和 `python -m pytest tests -q`。
+
+构建 wheel / sdist：
+
+```bash
+python -m pip install build
+python -m build
+```
+
+不要将 `dist/`、`.pyd`、`.so` 或 wheel 提交到仓库。
+修改 C++ 后必须重新构建安装；测试始终针对实际安装的原生模块运行。
+
+按需禁用原生模块（禁用模块不会携带其原生扩展，调用时会明确导入失败）：
+
+```bash
+pip install . -Ccmake.define.SINDRE_BUILD_GCO=OFF
+pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
+```
+
+这两个选项默认开启。纯 Python 加密模块独立加载，可在原生模块被禁用时使用。
+
+## 回归测试
+
+测试覆盖畸形加密数据、密钥与完整性校验、同文件和硬链接保护、写入失败后的目标保留，
+图割代价与穷举最优值对照、负索引、权重长度、空边、64 位数值和非连续数组，
+以及小网格补洞、法向翻转、真实组件连接、保存失败和资源释放。
+
+原生内存检查：
+
+```bash
+pip install '.[test]' -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
+LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)" \
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+python -m pytest tests/test_gco.py tests/test_meshfix.py -q
+```
+
+泄漏检测关闭是为了避免 Python/第三方解释器的进程退出缓存干扰；越界、释放后访问和未定义行为仍导致失败。
+
+## 发布
+
+1. 同时更新 `pyproject.toml`、`CMakeLists.txt`、`python/sindre_bind/__init__.py` 中的版本。
+2. 确认 main 的 CI 通过。
+3. 推送版本标签，例如 `git tag v1.1.0`、`git push origin v1.1.0`。
+4. Release 工作流重新构建并测试，只在全部通过后发布 GitHub Release。
+
+PyPI 可选配置：在 PyPI 项目中新建 GitHub Trusted Publisher，仓库设为 `SindreYang/sindre_bind`、
+workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` 环境，按需设置审核人；
+添加仓库变量 `PYPI_PUBLISH_ENABLED=true`。无需在仓库储存 PyPI token。
+关闭该变量不会影响 GitHub Release。默认不自动创建版本标签，不会因 main 提交而上传 PyPI。

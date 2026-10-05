@@ -1,0 +1,44 @@
+[build-system]
+requires = ["scikit-build-core>=0.10,<2", "pybind11>=2.13,<4"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "sindre_bind"
+version = "1.1.0"
+description = "Validated Python bindings for graph cuts and mesh repair, with authenticated encryption"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{name = "Sindre", email = "yx@mviai.com"}]
+dependencies = ["numpy>=1.26", "cryptography>=42"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: C++",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.urls]
+Source = "https://github.com/SindreYang/sindre_bind"
+Issues = "https://github.com/SindreYang/sindre_bind/issues"
+
+[tool.scikit-build]
+minimum-version = "0.10"
+cmake.build-type = "Release"
+wheel.packages = ["python/sindre_bind"]
+sdist.include = ["CMakeLists.txt", "src/**", "python/**", "tests/**", "docs/**", "README.md", "pyproject.toml"]
+sdist.exclude = ["outputs/**", "dist/**", "build/**", ".github/**", ".pytest_cache/**", "**/__pycache__/**", "**/*.pyc"]
+build.tool-args = ["-j2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.cibuildwheel]
+build = "cp312-* cp313-* cp314-*"
+skip = "*-musllinux* *-win32 *-manylinux_i686 *-manylinux_aarch64 *t-*"
+archs = ["auto64"]
+test-requires = ["pytest>=8"]
+test-command = "python -m pytest {project}/tests -q"

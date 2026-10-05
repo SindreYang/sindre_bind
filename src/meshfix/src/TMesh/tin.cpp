@@ -304,9 +304,9 @@ Basic_TMesh *Basic_TMesh::split()
 
 Basic_TMesh::~Basic_TMesh()
 {
- T.freeNodes();
- V.freeNodes();
- E.freeNodes();
+ while (T.numels()) delete static_cast<Triangle*>(T.popHead());
+ while (V.numels()) delete static_cast<Vertex*>(V.popHead());
+ while (E.numels()) delete static_cast<Edge*>(E.popHead());
 }
 
 
@@ -2120,3 +2120,4 @@ bool Basic_TMesh::isInnerPoint(Point& p) const
 }
 
 } //namespace T_MESH
+

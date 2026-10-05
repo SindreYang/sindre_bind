@@ -124,7 +124,7 @@ char *readLineFromFile(FILE *in, bool exit_on_eof = 1)
 #define MAX_READLINE_CHARS	1024
  static char line[MAX_READLINE_CHARS];
  int i=0;
- char c;
+ int c;
 
  while ((c = fgetc(in)) != '\n' && i<(MAX_READLINE_CHARS-1))
    if (c==EOF)
@@ -215,6 +215,7 @@ int Basic_TMesh::append(const char *filename, const bool doupdate)
 int Basic_TMesh::save(const char *fname, bool back_approx)
 {
  char nfname[4096];
+ if (!fname || !*fname || strlen(fname) >= sizeof(nfname)-5) { TMesh::warning("Invalid output path\n"); return 1; }
  strcpy(nfname, fname);
 
  int rv;
@@ -244,7 +245,7 @@ int Basic_TMesh::save(const char *fname, bool back_approx)
   TMesh::warning(".stl (Stereolithography)\n");
   TMesh::warning(".ply (Ascii PLY 1.0 Format)\n");
   TMesh::warning(".tri (IMATI ver-tri File Format)\n");
-  return 0;
+  return 1;
  }
 
  if (!rv && back_approx) coordBackApproximation();
@@ -271,21 +272,21 @@ Triangle * Basic_TMesh::CreateTriangleFromVertices(ExtVertex *vari1, ExtVertex *
  {
   if (e3->t1 == NULL && e3->t2 == NULL)
   {
-   E.freeNode(e3);
+   E.removeNode(e3); delete e3;
    vari3->VE.removeNode(e3); vari1->VE.removeNode(e3);
    if (vari3->v->e0 == e3) vari3->v->e0 = NULL;
    if (vari1->v->e0 == e3) vari1->v->e0 = NULL;
   }
   if (e2->t1 == NULL && e2->t2 == NULL)
   {
-   E.freeNode(e2);
+   E.removeNode(e2); delete e2;
    vari2->VE.removeNode(e2); vari3->VE.removeNode(e2);
    if (vari2->v->e0 == e2) vari2->v->e0 = NULL;
    if (vari3->v->e0 == e2) vari3->v->e0 = NULL;
   }
   if (e1->t1 == NULL && e1->t2 == NULL)
   {
-   E.freeNode(e1);
+   E.removeNode(e1); delete e1;
    vari1->VE.removeNode(e1); vari2->VE.removeNode(e1);
    if (vari1->v->e0 == e1) vari1->v->e0 = NULL;
    if (vari2->v->e0 == e1) vari2->v->e0 = NULL;
@@ -417,7 +418,7 @@ int Basic_TMesh::loadOFF(const char *fname)
 
  fscanf(fp,"%255s",s);
  if (strcmp(s,"OFF") || feof(fp)) return IO_FORMAT;
- do {line = readLineFromFile(fp);} while (line[0] == '#' || line[0] == '\0' || !sscanf(line,"%256s",s));
+ do {line = readLineFromFile(fp);} while (line[0] == '#' || line[0] == '\0' || !sscanf(line,"%255s",s));
  if (sscanf(line,"%d %d %d",&nv,&nt,&ne) < 3) return IO_FORMAT;
  if (nv < 3) TMesh::error("\nloadOFF: Sorry. Can't load objects with less than 3 vertices.\n");
  if (nt < 1) TMesh::error("\nloadOFF: Sorry. Can't load objects with no faces.\n");
@@ -672,11 +673,12 @@ int Basic_TMesh::saveIV(const char *fname)
  fprintf(fp,"  ]\n }\n");
  fprintf(fp,"}\n");
  
- fclose(fp);
+ int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
  i=0; FOREACHVERTEX(v, n) v->x = ocds[i++];
  delete[] ocds;
 
- return 0;
+ return write_failed ? 1 : 0;
 }
 
 
@@ -779,11 +781,12 @@ int Basic_TMesh::saveVRML1(const char *fname, const int mode)
 
  fprintf(fp," }\n}\n");
  
- fclose(fp);
+ int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
  i=0; FOREACHVERTEX(v, n) v->x = ocds[i++];
  delete[] ocds;
 
- return 0;
+ return write_failed ? 1 : 0;
 }
 
 
@@ -818,11 +821,12 @@ int Basic_TMesh::saveOFF(const char *fname)
 
  FOREACHNODE(T, n) fprintf(fp,"3 %d %d %d\n",TVI1(n),TVI2(n),TVI3(n));
  
- fclose(fp);
+ int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
  i=0; FOREACHVERTEX(v, n) v->x = ocds[i++];
  delete[] ocds;
 
- return 0;
+ return write_failed ? 1 : 0;
 }
 
 
@@ -1069,14 +1073,14 @@ int ply_parseElements(FILE *in, const char *elname)
  char c, keyword[64];
  int num;
  // skip comments
- if (!fscanf(in,"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+ if (!fscanf(in,"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  while (!strcmp(keyword,"comment") || !strcmp(keyword,"obj_info"))
  {
   while ((c = fgetc(in)) != '\n') if (c==EOF) TMesh::error("\nUnexpected end of file!\n");
-  if (!fscanf(in,"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+  if (!fscanf(in,"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  }
  if (strcmp(keyword,"element")) TMesh::error("element definition expected!\n");
- if (!fscanf(in,"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+ if (!fscanf(in,"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,elname)) TMesh::error("Sorry. Element type '%s' is not supported!\n",keyword);
  if (!fscanf(in,"%d\n",&num)) TMesh::error("Unexpected token or end of file!\n");
  if (num <= 0) TMesh::error("Unexpected empty element list!\n");
@@ -1087,15 +1091,15 @@ int ply_parseElements(FILE *in, const char *elname)
 void ply_checkVertexProperties(FILE *in)
 {
  char keyword[64], dtype[64], dval[64];
- if (fscanf(in,"%64s %64s %64s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
+ if (fscanf(in,"%63s %63s %63s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,"property")) TMesh::error("property definition expected!\n");
  if (strcmp(dtype,"float") && strcmp(dtype,"float32")) TMesh::error("float property expected!\n");
  if (strcmp(dval,"x")) TMesh::error("'x' float property expected!\n");
- if (fscanf(in,"%64s %64s %64s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
+ if (fscanf(in,"%63s %63s %63s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,"property")) TMesh::error("property definition expected!\n");
  if (strcmp(dtype,"float") && strcmp(dtype,"float32")) TMesh::error("float property expected!\n");
  if (strcmp(dval,"y")) TMesh::error("'y' float property expected!\n");
- if (fscanf(in,"%64s %64s %64s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
+ if (fscanf(in,"%63s %63s %63s\n",keyword,dtype,dval) < 3) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,"property")) TMesh::error("property definition expected!\n");
  if (strcmp(dtype,"float") && strcmp(dtype,"float32")) TMesh::error("float property expected!\n");
  if (strcmp(dval,"z")) TMesh::error("'z' float property expected!\n");
@@ -1107,10 +1111,10 @@ int ply_getOverhead(FILE *in, int format, const char *element)
  int oh = 0;
  long pos = ftell(in);
  char *rline = readLineFromFile(in);
- if (!sscanf(rline,"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+ if (!sscanf(rline,"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  while (!strcmp(keyword, "property"))
  {
-  if (sscanf(rline,"%64s %64s %64s",keyword,ptype,pname) < 3) TMesh::error("Unexpected token or end of file!\n");
+  if (sscanf(rline,"%63s %63s %63s",keyword,ptype,pname) < 3) TMesh::error("Unexpected token or end of file!\n");
   if (!strcmp(element,"vertex") && !strcmp(pname,"x")) break;
   else if (!strcmp(element,"face") && !strcmp(ptype,"list")) break;
   pos = ftell(in);
@@ -1121,7 +1125,7 @@ int ply_getOverhead(FILE *in, int format, const char *element)
   else if (!strcmp(ptype, "double")) oh += (format)?(8):1;
   else if (!strcmp(ptype, "list")) TMesh::error("list properties other than face indices are not supported!\n");
   else TMesh::error("Unrecognized property type!\n");
-  if (!sscanf(readLineFromFile(in),"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+  if (!sscanf(readLineFromFile(in),"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  }
  fseek(in, pos, SEEK_SET);
 
@@ -1131,7 +1135,7 @@ int ply_getOverhead(FILE *in, int format, const char *element)
 void ply_checkFaceProperties(FILE *in)
 {
  char keyword[64], ltype[64], uctype[64], dtype[64], dval[64];
- if (fscanf(in,"%64s %64s %64s %64s %64s\n",keyword,ltype,uctype,dtype,dval) < 5) TMesh::error("Unexpected token or end of file!\n");
+ if (fscanf(in,"%63s %63s %63s %63s %63s\n",keyword,ltype,uctype,dtype,dval) < 5) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,"property")) TMesh::error("property definition expected!\n");
  if (strcmp(ltype,"list")) TMesh::error("list property expected!\n");
  if (strcmp(uctype,"uchar") && strcmp(uctype,"uint8")) TMesh::error("uchar property expected!\n");
@@ -1143,7 +1147,7 @@ void ply_readOverhead(FILE *in, int format, int oh)
 {
  int i;
  static char token[1024];
- if (format == PLY_FORMAT_ASCII) for (i=0; i<oh; i++) fscanf(in, "%s", token);
+ if (format == PLY_FORMAT_ASCII) for (i=0; i<oh; i++) fscanf(in, "%255s", token);
  else for (i=0; i<oh; i++) fgetc(in);
 }
 
@@ -1225,7 +1229,7 @@ int Basic_TMesh::loadPLY(const char *fname)
  if ((in = fopen(fname,"rb")) == NULL) TMesh::error("Can't open input ply file\n");
 
  if (strcmp(readLineFromFile(in),"ply")) TMesh::error("Input doesn't seem a valid ply file.\n");
- if (sscanf(readLineFromFile(in),"%7s %24s %10s",keyword,formats,version) < 3) TMesh::error("Unexpected token or end of file!\n");
+ if (sscanf(readLineFromFile(in),"%7s %23s %9s",keyword,formats,version) < 3) TMesh::error("Unexpected token or end of file!\n");
  if (strcmp(keyword,"format")) TMesh::error("format definition expected!\n");
  if (!strcmp(formats,"ascii")) format = PLY_FORMAT_ASCII;
  else if (!strcmp(formats,"binary_little_endian")) format = PLY_FORMAT_BIN_L;
@@ -1241,9 +1245,9 @@ int Basic_TMesh::loadPLY(const char *fname)
  ply_checkFaceProperties(in);
  foh = ply_getOverhead(in, format, "face");
 
- if (!sscanf(readLineFromFile(in),"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+ if (!sscanf(readLineFromFile(in),"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
  while (strcmp(keyword, "end_header"))
-  if (!sscanf(readLineFromFile(in),"%64s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
+  if (!sscanf(readLineFromFile(in),"%63s ",keyword)) TMesh::error("Unexpected token or end of file!\n");
 
  for (i=0; i<nv; i++) 
  {
@@ -1338,11 +1342,12 @@ int Basic_TMesh::savePLY(const char *fname, bool ascii)
   fwrite(ii, sizeof(int), 3, fp);
  }
 
- fclose(fp);
+ int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
  i=0; FOREACHVERTEX(v, n) v->x = ocds[i++];
  delete[] ocds;
 
- return 0;
+ return write_failed ? 1 : 0;
 }
 
 
@@ -1445,11 +1450,12 @@ int Basic_TMesh::saveOBJ(const char *fname)
 
  FOREACHNODE(T, n) fprintf(fp,"f %d %d %d\n",TVI1(n)+1,TVI2(n)+1,TVI3(n)+1);
  
- fclose(fp);
+ int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
  i=0; FOREACHVERTEX(v, n) v->x = ocds[i++];
  delete[] ocds;
 
- return 0;
+ return write_failed ? 1 : 0;
 }
 
 
@@ -1479,7 +1485,7 @@ int Basic_TMesh::loadSTL(const char *fname)
 	 if ((line = readLineFromFile(fp, 0)) == NULL) binary = 1;
 	 else if ((line = readLineFromFile(fp, 0)) == NULL) binary = 1;
 	 else {
-		 sscanf(line, "%64s", kw);
+		 sscanf(line, "%63s", kw);
 		 if (strcmp(kw, "facet")) binary = 1;
 	 }
  }
@@ -1511,10 +1517,10 @@ int Basic_TMesh::loadSTL(const char *fname)
   while ((line = readLineFromFile(fp, 0))!=NULL)
   {
    if ((i++)%10000 == 0) TMesh::report_progress(NULL);
-   sscanf(line,"%64s %f %f %f",kw,&x,&y,&z);
+   sscanf(line,"%63s %f %f %f",kw,&x,&y,&z);
    if (!strcmp(kw,"facet"))
    {
-    sscanf(line,"%64s %64s %f %f %f",kw,kw2,&x,&y,&z);
+    sscanf(line,"%63s %63s %f %f %f",kw,kw2,&x,&y,&z);
     nor.setValue(x,y,z);
    }
    else
@@ -1582,9 +1588,10 @@ int Basic_TMesh::saveSTL(const char *fname)
 	}
 	fprintf(fp, "endsolid T_MESH\n");
 
-	fclose(fp);
+	int write_failed = ferror(fp);
+ if (fclose(fp) != 0) write_failed = 1;
 
-	return 0;
+	return write_failed ? 1 : 0;
 }
 
 ////////////////////// Saves Extact File format (EFF) ///////////////////////////
@@ -1614,10 +1621,12 @@ int Basic_TMesh::saveEFF(const char *fname)
 	FOREACHNODE(T, n) os << TVI1(n) << " " << TVI2(n) << " " << TVI3(n) << "\n";
 
 	os.close();
+	bool write_failed = !os;
 	i = 0; FOREACHVERTEX(v, n) v->x = ocds[i++];
 	delete[] ocds;
 
-	return 0;
+	return write_failed ? 1 : 0;
 }
 
 } //namespace T_MESH
+

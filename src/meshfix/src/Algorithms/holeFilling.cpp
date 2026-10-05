@@ -337,7 +337,7 @@ Vertex *Basic_TMesh::watsonInsert(Point *p, List *tR, int nt)
  for (i=0, n = T.head(); i<nt; i++)
  {
   t = ((Triangle *)n->data);
-  if (t->e1 == NULL) {tmp = n; n=n->next(); T.freeCell(tmp);}
+  if (t->e1 == NULL) {tmp = n; n=n->next(); T.removeCell(tmp); delete t;}
   else n=n->next();
  }
 
@@ -795,3 +795,4 @@ Edge *Basic_TMesh::joinBoundaryLoops(Vertex *gv, Vertex *gw, bool justconnect, b
 }
 
 } //namespace T_MESH
+

@@ -1,0 +1,128 @@
+import itertools
+import numpy as np
+import pytest
+from sindre_bind import gco
+from sindre_bind.gco.gco import GCO as Native
+
+
+def brute_energy(labels, unary, edges, weights, smooth):
+    return sum(unary[i,l] for i,l in enumerate(labels)) + sum(w*smooth[labels[a],labels[b]] for (a,b),w in zip(edges,weights))
+
+
+@pytest.mark.parametrize('dtype', [np.int32,np.int64,np.float32,np.float64])
+@pytest.mark.parametrize('algorithm', ['swap','expansion'])
+def test_general_graph_matches_bruteforce(dtype, algorithm):
+    unary = np.array([[2,8],[7,3],[8,2],[6,4]], dtype=dtype)
+    edges = np.array([[0,1],[1,2],[2,3]])
+    weights = np.array([3,10,1], dtype=dtype)
+    smooth = np.array([[0,1],[1,0]],dtype=dtype)
+    labels = gco.cut_general_graph(edges,weights,unary,smooth,algorithm=algorithm)
+    expected = min(brute_energy(x,unary,edges,weights,smooth) for x in itertools.product(range(2),repeat=4))
+    assert brute_energy(labels,unary,edges,weights,smooth) == expected
+
+
+@pytest.mark.parametrize('shape', [(1,1),(1,4),(4,1),(3,3)])
+@pytest.mark.parametrize('connect',[4,8])
+def test_grid_and_empty_edges(shape,connect):
+    unary=np.zeros((*shape,2),dtype=int); unary[...,0]=5
+    labels=gco.cut_grid_graph_simple(unary,np.array([[0,1],[1,0]]),connect=connect)
+    assert np.all(labels==1)
+
+
+@pytest.mark.parametrize('dtype', [np.int32,np.int64,np.float32,np.float64])
+def test_native_strides(dtype):
+    base=np.array([[2,8],[7,3],[8,2]],dtype=dtype)
+    a=Native(3,2); b=Native(3,2)
+    a.set_data_cost(base[::-1]); b.set_data_cost(base[::-1].copy())
+    a.set_smooth_cost(np.array([[0,1],[1,0]],dtype=dtype).T)
+    b.set_smooth_cost(np.array([[0,1],[1,0]],dtype=dtype))
+    a.expansion(); b.expansion()
+    assert np.array_equal(a.get_labels(),b.get_labels())
+    assert a.compute_energy()==b.compute_energy()
+
+
+@pytest.mark.parametrize('method,args', [
+    ('set_site_data_cost',(-1,0,1)),('set_site_data_cost',(0,-1,1)),
+    ('set_neighbor_pair',(-1,1,1)),('get_label_at_site',(-1,)),
+    ('init_label_at_site',(-1,0)),('init_label_at_site',(0,-1)),
+    ('set_pair_smooth_cost',(-1,0,1)),('expansion_on_alpha',(-1,)),
+    ('alpha_beta_swap',(-1,1))])
+def test_native_negative_indices(method,args):
+    with pytest.raises((ValueError,IndexError)): getattr(Native(2,2),method)(*args)
+
+
+@pytest.mark.parametrize('weights',[np.array([]),np.array([1,2])])
+def test_native_weight_lengths(weights):
+    with pytest.raises(ValueError): Native(2,2).set_all_neighbors(np.array([0]),np.array([1]),weights)
+
+
+@pytest.mark.parametrize('bad',[np.nan,np.inf,-np.inf,2**32])
+def test_native_bad_cost(bad):
+    with pytest.raises((ValueError,OverflowError)):
+        Native(1,2).set_data_cost(np.array([[0,bad]]))
+
+
+def test_invalid_edges_and_algorithm():
+    with pytest.raises(ValueError): Native(2,2).set_all_neighbors(np.array([-1]),np.array([1]),np.array([1]))
+    with pytest.raises(ValueError): gco.cut_general_graph(np.empty((0,2),int),np.array([]),np.array([[1,0]]),algorithm='typo')
+
+
+def test_energy_scale_and_single_costs():
+    gc=gco.GCO(); gc.create_general_graph(2,2,True)
+    gc.set_data_cost(np.array([[0.25,1.0],[1.0,0.5]]))
+    gc.set_neighbor_pair(0,1,0.5); gc.set_smooth_cost(np.array([[0.,1.],[1.,0.]]))
+    gc.init_label_at_site(0,0); gc.init_label_at_site(1,1)
+    assert gc.compute_data_energy()==pytest.approx(0.75)
+    assert gc.compute_smooth_energy()==pytest.approx(0.5)
+    assert gc.compute_energy()==pytest.approx(1.25)
+    gc.destroy_graph()
+    with pytest.raises(RuntimeError): gc.compute_energy()
+
+
+def test_native_int64_overflow_checked_before_narrowing():
+    with pytest.raises(OverflowError): Native(1,2).set_data_cost(np.array([[0,2**32]],dtype=np.int64))
+
+
+@pytest.mark.parametrize('order',['edge_first','smooth_first'])
+def test_native_product_overflow(order):
+    g=Native(2,2)
+    if order=='edge_first':
+        g.set_neighbor_pair(0,1,10**9)
+        with pytest.raises(OverflowError): g.set_smooth_cost(np.array([[0,10**9],[10**9,0]],dtype=np.int64))
+    else:
+        g.set_smooth_cost(np.array([[0,10**9],[10**9,0]],dtype=np.int64))
+        with pytest.raises(OverflowError): g.set_neighbor_pair(0,1,10**9)
+
+
+def test_native_duplicate_edge_rejected():
+    g=Native(2,2); g.set_neighbor_pair(0,1,1)
+    with pytest.raises(ValueError): g.set_neighbor_pair(0,1,1)
+
+
+def test_high_level_strided_costs():
+    unary=np.array([[2,8],[7,3],[8,2],[6,4]])
+    edges=np.array([[0,1],[1,2],[2,3]])
+    weights=np.array([3,10,1])
+    smooth=np.array([[0,1],[1,0]])
+    assert np.array_equal(gco.cut_general_graph(edges,weights,unary,smooth),
+                          gco.cut_general_graph(edges,weights,unary[:,::-1][:,::-1],smooth.T))
+
+
+def test_single_cost_update_preserves_other_bulk_costs():
+    gc=gco.GCO(); gc.create_general_graph(2,2)
+    gc.set_data_cost(np.array([[2,8],[7,3]]))
+    gc.set_site_data_cost(0,0,5)
+    gc.init_label_at_site(0,0); gc.init_label_at_site(1,1)
+    assert gc.compute_data_energy()==8
+    # Create edges before energy finalizes their topology.
+    g=gco.GCO(); g.create_general_graph(2,3)
+    g.set_data_cost(np.zeros((2,3),int)); g.set_neighbor_pair(0,1,1)
+    g.set_smooth_cost(np.array([[0,1,2],[1,0,3],[2,3,0]]))
+    g.set_pair_smooth_cost(0,1,4)
+    g.init_label_at_site(0,1); g.init_label_at_site(1,2)
+    assert g.compute_smooth_energy()==3
+
+
+def test_native_large_edge_index_not_truncated():
+    with pytest.raises(ValueError):
+        Native(2,2).set_all_neighbors(np.array([2**32],np.int64),np.array([1],np.int64),np.array([1]))

@@ -57,6 +57,11 @@ class Mesh:
         if self._mesh_id == -1:
             raise RuntimeError("从 numpy 数组创建网格失败")
 
+    def _require_open(self) -> int:
+        if self._mesh_id < 0:
+            raise RuntimeError("网格资源已释放")
+        return self._mesh_id
+
     @property
     def id(self) -> int:
         """返回内部网格 ID（用于调试或低级操作）。"""
@@ -70,7 +75,7 @@ class Mesh:
                 vertices: 顶点数组，形状 (N, 3)，float64。
                 faces: 三角形索引数组，形状 (M, 3)，int32。
         """
-        return _core.mesh_to_numpy(self._mesh_id)
+        return _core.mesh_to_numpy(self._require_open())
 
     def remove_small_components(self) -> int:
         """删除小的连通分量（孤立组件）。
@@ -78,7 +83,7 @@ class Mesh:
         Returns:
             被删除的组件数量。若只有一个组件则返回 0。
         """
-        return _core.remove_small_components(self._mesh_id)
+        return _core.remove_small_components(self._require_open())
 
     def fill_holes(self) -> bool:
         """填充所有边界孔洞。
@@ -87,7 +92,7 @@ class Mesh:
             True 如果存在孔洞并尝试填充，否则 False。
             注意：即使返回 True，也可能因几何限制未能完全填充。
         """
-        return _core.fill_holes(self._mesh_id)
+        return _core.fill_holes(self._require_open())
 
     def clean(self) -> bool:
         """清理网格：修复退化面、自相交、法向错误、非流形边。
@@ -96,11 +101,11 @@ class Mesh:
             True 表示清理过程执行完成（不代表所有问题均已修复），
             False 表示执行过程中发生异常。
         """
-        return _core.clean_mesh(self._mesh_id)
+        return _core.clean_mesh(self._require_open())
 
     def flip_normals(self) -> None:
         """翻转所有三角形的法向（使网格内外反转）。"""
-        _core.flip_normals(self._mesh_id)
+        _core.flip_normals(self._require_open())
 
     def find_closest_boundary_points(self) -> Tuple[bool, int, int, float]:
         """查找最近的一对边界顶点（可能属于不同连通分量）。
@@ -112,10 +117,10 @@ class Mesh:
                 vertex_index2: 第二个顶点在全局顶点列表中的索引。
                 distance: 两点之间的欧氏距离。
         """
-        return _core.find_closest_between_components(self._mesh_id)
+        return _core.find_closest_between_components(self._require_open())
 
     def join_vertices(self, v1: int, v2: int) -> bool:
-        """连接两个边界顶点，在它们的中点创建一个新顶点。
+        """通过桥接三角形连接不同连通分量上的两个边界顶点。
 
         该操作会修改网格拓扑，仅当两个顶点都在边界上时有效。
 
@@ -126,7 +131,7 @@ class Mesh:
         Returns:
             True 如果连接成功，否则 False。
         """
-        return _core.join_vertices(self._mesh_id, v1, v2)
+        return _core.join_vertices(self._require_open(), v1, v2)
 
     def release(self) -> None:
         """显式释放底层的网格资源。通常不需要手动调用，使用 with 语句即可。"""
@@ -135,6 +140,7 @@ class Mesh:
             self._mesh_id = -1
 
     def __enter__(self):
+        self._require_open()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -275,7 +281,7 @@ def mesh_fix(
     """一键自动修复网格。
 
     该函数依次执行：删除小孤立组件 -> 填充孔洞 -> 清理几何/拓扑错误
-    ->（可选）连接最近组件。对于极小网格（面数 < 100）直接返回原数据。
+    ；启用组件连接时先连接，再删除小组件及填孔。所有非空网格均执行请求的修复步骤。
 
     Args:
         vertices: 原始顶点数组，形状 (N, 3)，float64。
