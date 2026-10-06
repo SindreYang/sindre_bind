@@ -27,6 +27,17 @@ python -m pytest tests -q
 from sindre_bind import crypto, gco, meshfix
 ```
 
+## 快速示例
+
+完整的可运行示例位于 [`examples/`](examples/)，覆盖加密、图割和网格修复。
+安装库后从仓库根目录运行：
+
+```bash
+python examples/quickstart.py
+```
+
+示例默认把生成的文件写入 `example_output/`，也可以用 `--output` 指定输出目录。
+
 ## 网格修复
 
 ```python
