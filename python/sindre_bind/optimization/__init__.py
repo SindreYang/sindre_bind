@@ -1,12 +1,12 @@
 """Native research optimization algorithms, independently loaded on demand."""
 from importlib import import_module
 
-__all__ = ['gco', 'GCO', 'GraphCut', 'OptimizationResult']
+__all__ = ['gco', 'trws', 'GCO', 'GraphCut', 'OptimizationResult']
 
 
 def __getattr__(name):
-    if name == 'gco':
-        value = import_module('.gco', __name__)
+    if name in ('gco', 'trws'):
+        value = import_module(f'.{name}', __name__)
     elif name == 'GCO':
         value = import_module('.gco', __name__).GCO
     elif name in ('GraphCut', 'OptimizationResult'):

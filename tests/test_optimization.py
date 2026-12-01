@@ -56,4 +56,4 @@ def test_empty_edges_and_unsupported_solver():
     problem = GraphCut([[0, 3]], np.empty((0, 2), int), np.empty(0, int))
     assert problem.solve().labels.tolist() == [0]
     with pytest.raises(ValueError, match='Unsupported solver'):
-        problem.solve(method='trws')
+        problem.solve(method='unknown')

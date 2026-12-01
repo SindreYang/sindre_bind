@@ -5,7 +5,8 @@
 ## 已实现
 
 - GCO: 二值/多标签、成对能量、alpha-expansion 与 alpha-beta swap。
-- GraphCut: 成对离散优化公共入口，当前仅有 gco 后端。
+- TRW-S: 一般成对能量、非度量/非对称代价、原始浮点代价和能量下界。
+- GraphCut: 成对离散优化公共入口，支持 gco 和 trws 后端。
 - OptimizationResult: labels、原始目标能量、耗时；无法提供的指标返回 None。
 - 原有 sindre_bind.gco 兼容路径指向同一个 Python 包及原生扩展。
 
@@ -13,14 +14,13 @@
 
 | 求解器 | 能力 | 上游 |
 | --- | --- | --- |
-| TRW-S | 成对离散能量与下界 | https://pub.ista.ac.at/~vnk/software.html |
 | SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
 | QPBO | 非子模二值能量、部分标记 | https://pub.ista.ac.at/~vnk/software.html |
 | LSA-TR | 非子模二值能量近似优化 | https://vision.cs.uwaterloo.ca/code/ |
 | RegionPushRelabel | 大规模规则网格最大流 | https://vision.cs.uwaterloo.ca/code/ |
 | TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
 
-优先评估 TRW-S、SRMP、LSA-TR；QPBO 先比较现有 thinqpbo。
+优先评估 SRMP、LSA-TR；QPBO 先比较现有 thinqpbo。
 成熟 Python 替代品已覆盖的算法不重复封装，除非能够证明独特功能或性能优势。
 研究用途不等于无限制再分发；保留版权与许可并确认上游源码的分发条件。
 
@@ -37,3 +37,17 @@
 
 现有 GCO 累积容量溢出、回调安全、MeshFix 解析及发布 ABI 问题仍需专项修复。
 目录迁移不改变底层算法，也不宣称这些问题已经解决。
+
+## TRW-S
+
+```python
+from sindre_bind.optimization import GraphCut, trws
+result = GraphCut(unary, edges, weights, smooth).solve(method='trws', n_iter=100)
+result = trws.solve(unary, edges, weights, smooth, max_iterations=100, tolerance=1e-8)
+print(result.labels, result.energy, result.lower_bound)
+```
+
+边要求有序，支持负边权和非对称矩阵；正 Potts 边使用紧凑快速表示，其他采用完整矩阵。
+默认 100 轮，停止阈值 1e-8；收敛状态未知时返回 None。当前固定标签数量，最多 4096 标签。
+一般成对矩阵每条边需 O(K²) 内存；不适合无条件用于超大多标签图。
+构建选项 SINDRE_BUILD_TRWS 默认开启。原始许可及源码来源见 src/optimization/trws/vendor。

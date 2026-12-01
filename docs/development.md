@@ -22,7 +22,7 @@ pip install . -Ccmake.define.SINDRE_BUILD_GCO=OFF
 pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 ```
 
-这两个选项默认开启。纯 Python 加密模块独立加载，可在原生模块被禁用时使用。
+以上选项默认开启。TRW-S 可使用 `-Ccmake.define.SINDRE_BUILD_TRWS=OFF` 禁用。纯 Python 加密模块独立加载，可在原生模块被禁用时使用。
 
 ## 回归测试
 
@@ -36,7 +36,7 @@ pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 pip install '.[test]' -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
 LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)" \
 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
-python -m pytest tests/test_gco.py tests/test_meshfix.py -q
+python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py -q
 ```
 
 泄漏检测关闭是为了避免 Python/第三方解释器的进程退出缓存干扰；越界、释放后访问和未定义行为仍导致失败。

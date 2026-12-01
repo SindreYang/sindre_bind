@@ -22,7 +22,7 @@ class OptimizationResult:
 
 
 class GraphCut:
-    """Pairwise discrete energy problem, currently solved using GCO.
+    """Pairwise discrete energy problem, with GCO and TRW-S backends.
 
     Other optimization problem classes (e.g. higher-order factors) should
     expose their own appropriate interfaces. No automatic solver fallback.
@@ -33,10 +33,20 @@ class GraphCut:
         self.edge_weights = np.asarray(edge_weights)
         self.pairwise_cost = None if pairwise_cost is None else np.asarray(pairwise_cost)
 
-    def solve(self, method='gco', *, algorithm='expansion', n_iter=-1,
-              init_labels=None, down_weight_factor=None):
+    def solve(self, method='gco', *, algorithm=None, n_iter=-1,
+              init_labels=None, down_weight_factor=None, tolerance=None):
+        if method == 'trws':
+            if algorithm not in (None, 'trws') or init_labels is not None or down_weight_factor is not None:
+                raise ValueError('TRW-S does not support GCO algorithm, init_labels or down_weight_factor options')
+            from . import trws
+            return trws.solve(self.unary_cost, self.edges, self.edge_weights,
+                              self.pairwise_cost, max_iterations=100 if n_iter == -1 else n_iter,
+                              tolerance=1e-8 if tolerance is None else tolerance)
         if method != 'gco':
-            raise ValueError(f'Unsupported solver: {method!r}. Available: gco')
+            raise ValueError(f'Unsupported solver: {method!r}. Available: gco, trws')
+        if tolerance is not None:
+            raise ValueError('GCO does not support tolerance')
+        algorithm = 'expansion' if algorithm is None else algorithm
         from . import gco
         start = perf_counter()
         labels = gco.cut_general_graph(
