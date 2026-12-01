@@ -45,3 +45,26 @@ def test_invalid_uv():
     uv=UV.copy(); uv[0,0]=2
     with pytest.raises(ValueError):
         mi.inpaint_texture(np.zeros((2,2,3)),np.ones((2,2)),V,uv,F,F)
+
+def test_native_malformed_subprocess():
+    import subprocess,sys
+    subprocess.run([sys.executable,"-c", """
+import numpy as np
+from sindre_bind import _mesh_inpaint as m
+v=np.zeros((3,3),np.float32)
+a=np.zeros((3,4),np.float32)
+mask=np.ones(3,np.uint8)
+for f in (np.array([[0,1,3]],np.int64),np.array([[0,-1,2]],np.int64),np.array([0,1,2],np.int64)):
+    try: m.inpaint(v,f,a,mask,0)
+    except ValueError: pass
+    else: raise AssertionError("invalid faces accepted")
+"""],check=True,timeout=30)
+
+def test_known_color_and_seams():
+    t=np.zeros((2,2,4),np.float32); t[1,0]=1; t[0,0]=3
+    m=np.array([[255,0],[255,0]],np.uint8)
+    f=np.array([[0,1,2],[0,2,1]],np.int64)
+    uv_faces=np.array([[0,1,2],[2,0,1]],np.int64)
+    out,flags=mi.inpaint_texture(t,m,V,UV,f,uv_faces)
+    np.testing.assert_array_equal(out[m>0],t[m>0])
+    assert np.all(flags[m>0]==255)
