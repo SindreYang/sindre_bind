@@ -75,6 +75,52 @@ render_position=interpolate
 render_vertex_color=interpolate
 
 def render_normal(result,faces,normals):
+    normals=np.asarray(normals)
+    if normals.ndim!=2 or normals.shape[1]!=3:
+        raise ValueError("normals must have shape (N,3)")
     n=interpolate(result,faces,normals)
     norm=np.linalg.norm(n,axis=-1,keepdims=True)
     return np.divide(n,norm,out=np.zeros_like(n),where=norm>0)
+
+def render_labels(result,faces,labels,*,background=-1):
+    """Nearest barycentric corner, never interpolate discrete IDs."""
+    f=_faces(faces)
+    labels=np.asarray(labels)
+    if labels.ndim!=1 or labels.dtype.kind not in "iub":
+        raise ValueError("labels must be a one-dimensional integer array")
+    if f.size and (f.min()<0 or f.max()>=len(labels)):
+        raise ValueError("face index out of range")
+    mask=result.mask
+    out=np.full(result.face_id.shape,background,dtype=np.result_type(labels.dtype,np.min_scalar_type(background)))
+    fi=result.face_id[mask]
+    if fi.size and fi.max()>=len(f):
+        raise ValueError("raster face ID out of range")
+    corner=np.argmax(result.barycentric[mask],axis=1)
+    out[mask]=labels[f[fi,corner]]
+    return out
+
+def render_texture(result,uv_faces,uv,texture,*,background=0):
+    """Bilinear UV sampling; v=0 at bottom, UV corners may have separate indices."""
+    uv=np.asarray(uv)
+    texture=np.asarray(texture)
+    if uv.ndim!=2 or uv.shape[1]!=2 or not np.isfinite(uv).all() or np.any((uv<0)|(uv>1)):
+        raise ValueError("UV must be finite (N,2) in [0,1]")
+    if texture.ndim!=3 or min(texture.shape)<=0 or texture.dtype.kind not in "fiu":
+        raise ValueError("texture must be nonempty real (H,W,C)")
+    coords=interpolate(result,uv_faces,uv)
+    h,w,c=texture.shape
+    dtype=np.result_type(texture.dtype,np.float32)
+    if result.face_id.size*c*dtype.itemsize>1073741824:
+        raise ValueError("texture output exceeds byte budget")
+    out=np.full(result.face_id.shape+(c,),background,dtype=dtype)
+    flat=out.reshape(-1,c); xy=coords.reshape(-1,2); mask=result.mask.ravel()
+    chunk=max(1,min(65536,4194304//(4*c*dtype.itemsize)))
+    for start in range(0,len(flat),chunk):
+        take=np.flatnonzero(mask[start:start+chunk])+start
+        if not take.size: continue
+        x=np.clip(xy[take,0],0,1)*(w-1); y=(1-np.clip(xy[take,1],0,1))*(h-1)
+        x0=np.floor(x).astype(np.intp); y0=np.floor(y).astype(np.intp)
+        x1=np.minimum(x0+1,w-1); y1=np.minimum(y0+1,h-1)
+        dx=(x-x0)[:,None]; dy=(y-y0)[:,None]
+        flat[take]=(1-dy)*((1-dx)*texture[y0,x0]+dx*texture[y0,x1])+dy*((1-dx)*texture[y1,x0]+dx*texture[y1,x1])
+    return out
