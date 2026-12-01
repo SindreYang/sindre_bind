@@ -405,6 +405,10 @@ set(TBB_DISABLE_HWLOC_AUTOMATIC_SEARCH ON CACHE BOOL "" FORCE)
 # Officially supported dynamic runtime, bundled alongside the extension.
 set(BUILD_SHARED_LIBS ON)
 add_subdirectory(external/oneTBB EXCLUDE_FROM_ALL)
+if(WIN32)
+  # Avoid binding to another package's tbb12.dll in the same Python process.
+  set_target_properties(tbb PROPERTIES OUTPUT_NAME sindre_tbb_2023_2_0)
+endif()
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/src
   ${CMAKE_CURRENT_SOURCE_DIR}/external/eigen

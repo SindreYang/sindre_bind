@@ -94,3 +94,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## LKH 有符号溢出与 main 同步
 
 5e6bba40 专项 8/9，oneTBB ASan 原崩溃消失，LKH GenerateCandidates.c:100 报 0 - INT_MIN。候选 Alpha 中间值改用上游 GainType（long long），在减法前提升操作数，固定边保留 INT_MIN，非固定边低端限制至 INT_MIN+1，超过 MaxAlpha 的候选仍排除；避免构造数组首元素之前的指针。新增零代价、非对称、较大权重的 3 节点精确解对照。同步 main 15715838，保留 MMGS、MeshFix 和 SRMP 的修复。发布和完整 sdist 阶段同时准备固定 MMG 源码；普通源码 checkout 可沿用 MMGS 原 FetchContent 路径。新提交仍需 CI 验证，不宣称已通过或完成全源码 vendoring。
+
+## Windows wheel 动态库修复
+
+5ec89390 的 Windows 三组源码安装验证均通过，但正式 cibuildwheel 在 delvewheel 阶段失败。cp314 日志已证明 CMake 安装 sindre_bind/tbb12.dll，并成功生成原始 wheel；delvewheel 默认从外部搜索导致找不到已存在的 DLL。使用官方 --ignore-existing 与 --analyze-existing，保留内置 DLL 并检查其传递依赖，不跳过 repair。将 Windows oneTBB 目标 OUTPUT_NAME 改为 sindre_tbb_2023_2_0，避免与其他包的 tbb12.dll 混用；由 CMake 链接目标和安装目标同步处理名称。归档检查要求包内私有 DLL 并拒绝通用 tbb12.dll。实际 wheel 安装及全库测试仍为强制门槛。该补丁独立分支暂存，避免取消尚在执行的 ASan 专项。

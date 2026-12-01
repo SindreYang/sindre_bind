@@ -17,6 +17,11 @@ def check(path):
                     (n.suffix.lower() == ".dll" or ".so" in n.name.lower()))
                    for n in names):
             raise SystemExit(f"{path.name}: missing bundled oneTBB runtime")
+        if path.name.endswith("-win_amd64.whl"):
+            if not any(n.as_posix() == "sindre_bind/sindre_tbb_2023_2_0.dll" for n in names):
+                raise SystemExit(f"{path.name}: missing package-private oneTBB DLL")
+            if any(n.name.lower() == "tbb12.dll" for n in names):
+                raise SystemExit(f"{path.name}: unexpected generic oneTBB DLL")
         for license_dir in ("oneTBB", "eigen", "densecrf"):
             if not any("licenses" in n.parts and license_dir in n.parts for n in names):
                 raise SystemExit(f"{path.name}: missing {license_dir} notices")
