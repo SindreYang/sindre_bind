@@ -2,6 +2,8 @@
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include <cmath>
+#include <algorithm>
+#include <unordered_map>
 #include <map>
 #include <memory>
 #include <numeric>
@@ -36,8 +38,7 @@ static std::vector<Vertex*> vertices_of(Basic_TMesh& mesh) {
     FOREACHVVVERTEX((&mesh.V), v, n) result.push_back(v);
     return result;
 }
-static std::unique_ptr<Basic_TMesh> from_arrays(Vertices vertices, py::array raw_faces) {
-    init_tmesh();
+static Faces validate_arrays(Vertices vertices, py::array raw_faces) {
     auto v = vertices.unchecked<2>();
     std::string kind = raw_faces.dtype().attr("kind").cast<std::string>();
     if (kind != "i" && kind != "u") throw py::value_error("Face indices must be integers");
@@ -57,8 +58,16 @@ static std::unique_ptr<Basic_TMesh> from_arrays(Vertices vertices, py::array raw
         if (f(i,0) == f(i,1) || f(i,1) == f(i,2) || f(i,0) == f(i,2))
             throw py::value_error("A triangle requires three distinct vertex indices");
     }
+    return faces;
+}
+static std::unique_ptr<Basic_TMesh> from_arrays(Vertices vertices, py::array raw_faces) {
+    auto faces = validate_arrays(vertices, raw_faces);
+    init_tmesh();
+    auto v = vertices.unchecked<2>();
+    auto f = faces.unchecked<2>();
     auto mesh = std::make_unique<Basic_TMesh>();
     std::vector<Vertex*> ptrs;
+    ptrs.reserve(static_cast<size_t>(v.shape(0)));
     for (py::ssize_t i = 0; i < v.shape(0); ++i) {
         auto p = mesh->newVertex(v(i,0), v(i,1), v(i,2));
         mesh->V.appendTail(p); ptrs.push_back(p);
@@ -96,7 +105,8 @@ static py::tuple to_arrays(Basic_TMesh& mesh) {
     py::array_t<double> vertices({static_cast<py::ssize_t>(ptrs.size()), py::ssize_t(3)});
     py::array_t<int> faces({static_cast<py::ssize_t>(mesh.T.numels()), py::ssize_t(3)});
     auto v = vertices.mutable_unchecked<2>(); auto f = faces.mutable_unchecked<2>();
-    std::map<Vertex*, int> indices;
+    std::unordered_map<Vertex*, int> indices;
+    indices.reserve(ptrs.size());
     for (size_t i = 0; i < ptrs.size(); ++i) {
         indices.emplace(ptrs[i], static_cast<int>(i));
         v(i,0) = ptrs[i]->x; v(i,1) = ptrs[i]->y; v(i,2) = ptrs[i]->z;
@@ -109,7 +119,8 @@ static py::tuple to_arrays(Basic_TMesh& mesh) {
     return py::make_tuple(vertices, faces);
 }
 static std::vector<size_t> component_ids(Basic_TMesh& mesh, const std::vector<Vertex*>& ptrs) {
-    std::map<Vertex*, size_t> indices;
+    std::unordered_map<Vertex*, size_t> indices;
+    indices.reserve(ptrs.size());
     std::vector<size_t> roots(ptrs.size()); std::iota(roots.begin(), roots.end(), 0);
     for (size_t i = 0; i < ptrs.size(); ++i) indices.emplace(ptrs[i], i);
     auto root = [&](size_t a) { while (roots[a] != a) { roots[a] = roots[roots[a]]; a = roots[a]; } return a; };
@@ -126,10 +137,17 @@ static py::tuple closest(Basic_TMesh& mesh) {
     auto ptrs = vertices_of(mesh); auto components = component_ids(mesh, ptrs);
     double distance = std::numeric_limits<double>::infinity();
     int a = -1, b = -1;
-    for (size_t i = 0; i < ptrs.size(); ++i) {
-        if (!ptrs[i]->e0 || !ptrs[i]->isOnBoundary()) continue;
-        for (size_t j = i+1; j < ptrs.size(); ++j) {
-            if (components[i] == components[j] || !ptrs[j]->e0 || !ptrs[j]->isOnBoundary()) continue;
+    std::vector<size_t> boundary;
+    for (size_t i = 0; i < ptrs.size(); ++i)
+        if (ptrs[i]->e0 && ptrs[i]->isOnBoundary()) boundary.push_back(i);
+    if (boundary.empty() || std::all_of(boundary.begin(), boundary.end(), [&](size_t i) {
+        return components[i] == components[boundary.front()];
+    })) return py::make_tuple(false, a, b, distance);
+    for (size_t k = 0; k < boundary.size(); ++k) {
+        size_t i = boundary[k];
+        for (size_t l = k+1; l < boundary.size(); ++l) {
+            size_t j = boundary[l];
+            if (components[i] == components[j]) continue;
             double d = std::hypot(std::hypot(double(ptrs[i]->x-ptrs[j]->x), double(ptrs[i]->y-ptrs[j]->y)), double(ptrs[i]->z-ptrs[j]->z));
             if (d < distance) { distance = d; a = static_cast<int>(i); b = static_cast<int>(j); }
         }
@@ -203,7 +221,12 @@ PYBIND11_MODULE(meshfix, m) {
     m.def("flip_normals", [](size_t id) { get_mesh(id).flipNormals(); });
     m.def("find_closest_between_components", [](size_t id) { return closest(get_mesh(id)); });
     m.def("join_vertices", [](size_t id, int a, int b) { return join(get_mesh(id),a,b); });
-    m.def("mesh_fix", [](Vertices v, py::array f, bool remove, bool holes, bool clean, bool connect, double threshold) {
+    m.def("mesh_fix", [](Vertices v, py::array f, bool remove, bool holes, bool clean, bool connect, double threshold) -> py::tuple {
+        if (!std::isfinite(threshold) || threshold < 0) throw py::value_error("Join distance must be finite and nonnegative");
+        if (!remove && !holes && !clean && !connect) {
+            auto faces = validate_arrays(v,f);
+            return py::make_tuple(v.attr("copy")(), faces.attr("astype")("int32"));
+        }
         auto mesh = from_arrays(v,f); repair(*mesh,remove,holes,clean,connect,threshold); return to_arrays(*mesh);
     }, py::arg("vertices"), py::arg("faces"), py::arg("remove_small")=true, py::arg("fill_holes")=true,
        py::arg("clean_mesh")=true, py::arg("join_components")=false, py::arg("join_distance_threshold")=0.5);

@@ -47,14 +47,16 @@ from sindre_bind import meshfix
 vertices = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]], dtype=float)
 faces = np.array([[0,2,1], [0,1,3], [1,2,3]], dtype=np.int64)
 v, f = meshfix.mesh_fix(vertices, faces)  # 小网格也执行修复
-meshfix.save_mesh(v, f, 'fixed.ply')
+v, f = meshfix.mesh_fix(vertices, faces, remove_small=False, clean=False)  # 仅补洞
 
 with meshfix.Mesh(vertices, faces) as mesh:
     mesh.fill_holes()
-    mesh.flip_normals()
     v, f = mesh.to_numpy()
 ```
 
+- 推荐通过 NumPy 数组调用算法，文件读写交由上层应用；原有文件与网格 ID 接口暂保留以兼容现有调用。
+- 所有修复选项均为 False 时返回独立数组，不改变顶点、面或顺序。
+- 其他操作仍需构建 TMesh，可能进行必要的拓扑规范化（不等同于完整几何修复）。
 - 数组须为非空 `(N, 3)` 顶点和 `(M, 3)` 整数面索引；切片和非连续数组可直接传入。
 - 坐标必须有限，索引必须有效，每个面须有三个不同的顶点索引。
 - 顶点 ID 是当前 `to_numpy()` 返回数组中的索引；修改拓扑后须重新查询。

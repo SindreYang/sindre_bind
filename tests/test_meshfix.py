@@ -103,3 +103,34 @@ def test_save_failure_and_extension(tmp_path,tetra):
 def test_released_mesh(tetra):
     mesh=meshfix.Mesh(*tetra); mesh.release(); mesh.release()
     with pytest.raises(RuntimeError, match="释放"): mesh.to_numpy()
+
+ 
+def test_no_repair_preserves_arrays_and_unused_vertices(tetra):
+    v, f = tetra
+    v = np.vstack([v, [8., 9., 10.]])
+    f = f[::-1].copy()
+    f[0] = f[0, ::-1]
+    a, b = meshfix.mesh_fix(v, f, remove_small=False, fill_holes=False, clean=False)
+    np.testing.assert_array_equal(a, v)
+    np.testing.assert_array_equal(b, f)
+    assert not np.shares_memory(a, v)
+    assert not np.shares_memory(b, f)
+
+
+@pytest.mark.parametrize("ext, content", [
+    ("off", "OFF\n4 1 0\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n4 0 1 2 999\n"),
+    ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 999\n"),
+])
+def test_malformed_polygon_rejected(tmp_path, ext, content):
+    path = tmp_path / ("invalid." + ext)
+    path.write_text(content)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            meshfix.load_mesh(str(path))
+
+
+def test_short_unknown_filename(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "x").write_text("unknown")
+    with pytest.raises(RuntimeError):
+        meshfix.load_mesh("x")
