@@ -29,6 +29,11 @@ if(SINDRE_BUILD_MESHFIX)
   add_subdirectory(src/meshfix)
 endif()
 
+option(SINDRE_BUILD_MMGS "Build MMGS surface remeshing" ON)
+if(SINDRE_BUILD_MMGS)
+  add_subdirectory(src/mmgs)
+endif()
+
 option(SINDRE_BUILD_PYMCUBES "Build CPU PyMCubes isosurface extraction" ON)
 if(SINDRE_BUILD_PYMCUBES)
   add_subdirectory(src/pymcubes)
