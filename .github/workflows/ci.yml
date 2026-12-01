@@ -11,6 +11,20 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  documentation:
+    name: Chinese documentation and Python AST audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_docstrings.py
+      # 注释补齐专项：与本次 PR 的基线比较，禁止意外改变 Python 业务代码。
+      - if: github.event_name == 'pull_request' && github.event.pull_request.number == 9
+        run: python scripts/check_docstrings.py --baseline 157158386243725125c9716ae0916613392c43ea
   wheels:
     name: Wheels (${{ matrix.artifact }})
     runs-on: ${{ matrix.os }}
