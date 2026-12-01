@@ -90,3 +90,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## 正式分发完整性
 
 常规 CI wheel 与 Release wheel/sdist 构建之前执行相同固定源码准备；cibuildwheel 显式开启四个模块并将 SINDRE_REQUIRE_CLASSICS/LKH 设为 1，禁止缺失模块时跳过验收。归档检查确认四个原生扩展和 oneTBB 动态库、许可文件存在；Ubuntu 22.04 从实际 manylinux wheel 安装再执行测试。构建仍需联网准备固定源码，完成后的 sdist 可用已安装的构建依赖重建。源码未全部提交入 Git，不能将此方式称为完整 vendoring。此变更尚待打包 CI 验证，未创建标签或发布。
+
+## LKH 有符号溢出与 main 同步
+
+5e6bba40 专项 8/9，oneTBB ASan 原崩溃消失，LKH GenerateCandidates.c:100 报 0 - INT_MIN。候选 Alpha 中间值改用上游 GainType（long long），在减法前提升操作数，固定边保留 INT_MIN，非固定边低端限制至 INT_MIN+1，超过 MaxAlpha 的候选仍排除；避免构造数组首元素之前的指针。新增零代价、非对称、较大权重的 3 节点精确解对照。同步 main 15715838，保留 MMGS、MeshFix 和 SRMP 的修复。发布和完整 sdist 阶段同时准备固定 MMG 源码；普通源码 checkout 可沿用 MMGS 原 FetchContent 路径。新提交仍需 CI 验证，不宣称已通过或完成全源码 vendoring。

@@ -10,6 +10,8 @@ def check(path):
             if not any(n.parent.name == "sindre_bind" and n.name.startswith(module + ".")
                        and n.suffix in (".pyd", ".so") for n in names):
                 raise SystemExit(f"{path.name}: missing native {module}")
+        if not any(n.parent.name == "mmgs" and n.name.startswith("_mmgs.") and n.suffix in (".pyd", ".so") for n in names):
+            raise SystemExit(f"{path.name}: missing MMGS native extension")
         # auditwheel can relocate and rename shared objects to *.libs.
         if not any(("tbb" in n.name.lower() and
                     (n.suffix.lower() == ".dll" or ".so" in n.name.lower()))

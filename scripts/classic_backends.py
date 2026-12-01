@@ -437,6 +437,32 @@ endif()
 def patch_lkh(root):
     # Modern scikit-build-core rejects the old non-PEP-621 project.url key.
     replace(root / "pyproject.toml", 'url = "https://github.com/fikisipi/elkai"\n', "")
+    # Alpha values may subtract INT_MIN (the upstream Beta sentinel).
+    # Widen before subtracting; only store representable candidate Alpha.
+    p = root / "LKH-3.0.8/SRC/GenerateCandidates.c"
+    replace(p, "    int a, d, Count;", "    GainType a;\n    int d, Count;")
+    replace(p, "0 : d - From->NextCost;", "0 : (GainType) d - From->NextCost;")
+    replace(p, "0 : d - To->NextCost;", "0 : (GainType) d - To->NextCost;")
+    replace(p, "a = d - To->Beta;", "a = (GainType) d - To->Beta;")
+    # INT_MIN is reserved for mandatory edges. Clamp only the stored value.
+    replace(p, "            if (a <= MaxAlpha && IsPossibleCandidate(From, To)) {",
+        """            if (a <= MaxAlpha && IsPossibleCandidate(From, To)) {
+                if (!FixedOrCommon(From, To) && a <= INT_MIN)
+                    a = (GainType) INT_MIN + 1;""")
+    replace(p, """                while (--NN >= From->CandidateSet) {
+                    if (a > NN->Alpha || (a == NN->Alpha && d >= NN->Cost))
+                        break;
+                    *(NN + 1) = *NN;
+                }
+                NN++;""",
+        """                while (NN > From->CandidateSet) {
+                    Candidate *prev = NN - 1;
+                    if (a > prev->Alpha || (a == prev->Alpha && d >= prev->Cost))
+                        break;
+                    *NN = *prev;
+                    --NN;
+                }""")
+    replace(p, "NN->Alpha = a;", "NN->Alpha = (int) a;")
     p = root / "LKH-3.0.8/SRC/LKHmain.c"
     replace(p, "void ElkaiSolveProblem(gbString params, gbString problem, int *tourSize, int **tourPtr) {\n    ClearLines();",
         "void ElkaiSolveProblem(gbString params, gbString problem, int *tourSize, int **tourPtr) {\n"

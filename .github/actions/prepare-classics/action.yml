@@ -9,3 +9,5 @@ runs:
       run: python scripts/classic_backends.py instant_meshes --workspace "$RUNNER_TEMP/sindre-classics" --stage-native
     - shell: bash
       run: python scripts/classic_backends.py lkh --workspace "$RUNNER_TEMP/sindre-classics" --stage-native
+    - shell: bash
+      run: python scripts/stage_mmgs.py "$RUNNER_TEMP/sindre-classics"

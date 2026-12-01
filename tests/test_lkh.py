@@ -33,3 +33,19 @@ def test_bad_matrix(bad):
 def test_repeat():
     for _ in range(100):
         test_tsp_and_atsp()
+
+@pytest.mark.parametrize("matrix", [
+    [[0,0,0],[0,0,0],[0,0,0]],
+    [[0,0,1],[2,0,0],[0,3,0]],
+    [[0,1,9],[9,0,1],[1,9,0]],
+    [[0,1000000,999999],[1000000,0,1],[999999,1,0]],
+])
+def test_alpha_sentinel_and_costs(matrix):
+    import itertools
+    d = np.asarray(matrix, dtype=np.int64)
+    exact = min(sum(d[p[i],p[(i+1)%len(p)]] for i in range(len(p)))
+                for p in itertools.permutations(range(len(d))))
+    tour = lkh.solve_tsp(d, runs=1)
+    assert tour[0] == tour[-1]
+    np.testing.assert_array_equal(np.sort(tour[:-1]), np.arange(len(d)))
+    assert d[tour[:-1],tour[1:]].sum() == exact

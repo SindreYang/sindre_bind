@@ -18,7 +18,7 @@ with tarfile.open(archives[0]) as archive:
                 'src/optimization/touch_expand/vendor/maxflow/README.TXT', 'src/optimization/region_push_relabel/wrapper.cpp',
                 'src/optimization/qpbo/wrapper.cpp', 'src/optimization/lsa_tr/wrapper.cpp',
                 'src/optimization/trws/wrapper.cpp', 'src/optimization/CMakeLists.txt', 'python/sindre_bind/optimization/pairwise.py', 'src/meshfix/wrapper.cpp',
-                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py']
+                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py', 'src/mmgs/wrapper.cpp', 'src/mmgs/mmgpy_options.hpp', 'src/mmgs/CMakeLists.txt', 'src/mmgs/failure_paths.cmake', 'tests/test_mmgs.py']
     if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
         required += ["src/require_cxx20.hpp", "src/xatlas/core/xatlas.cpp",
                      "src/densecrf/vendor/src/densecrf.cpp",
@@ -28,7 +28,9 @@ with tarfile.open(archives[0]) as archive:
                      "src/instant_meshes/vendor/external/oneTBB/LICENSE.txt",
                      "src/instant_meshes/vendor/external/eigen/Eigen/Core",
                      "src/instant_meshes/vendor/external/eigen/COPYING.MPL2",
-                     "src/lkh/vendor/SRC/LKHmain.c"]
+                     "src/lkh/vendor/SRC/LKHmain.c",
+                     "src/mmgs/vendor/src/mmgs/libmmgs.c",
+                     "src/mmgs/vendor/CMakeLists.txt"]
     missing = [p for p in required if not any(n.endswith('/' + p) for n in names)]
     if invalid or missing:
         raise SystemExit(f'Invalid source distribution: binaries={invalid}; missing={missing}')
