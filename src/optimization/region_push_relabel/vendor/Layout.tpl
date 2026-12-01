@@ -21,14 +21,15 @@ void Layout<OffsetVector, BlockDimensions>::init()
 
 	// Collect block dimensions
 	block_dimensions[0] = NODES_PER_CELL;
-	mpl::for_each<BlockDimensions>(CollectIntegers(block_dimensions + 1));
+	static_assert(BlockDimensions::size + 1 == DIM_COUNT, "Invalid block dimensions");
+	std::copy(BlockDimensions::values.begin(), BlockDimensions::values.end(), block_dimensions+1);
 
 	// Collect vanilla offsets
 	vector<size_t> to_indices[NODES_PER_CELL];
-	mpl::for_each<OffsetVector>(CollectOffsets(&offsets[0][0], to_indices, DIM_COUNT));
+	OffsetVector::collect(offsets,to_indices);
 
 	// Collect number of edges for each node
-	mpl::for_each<FromCountVector>(CollectIntegers(edge_count_by_cell_index));
+	std::copy(OffsetVector::counts.begin(), OffsetVector::counts.end(), edge_count_by_cell_index);
 
 	// Discover sister edges
 	for (size_t c = 0; c < NODES_PER_CELL; c++)

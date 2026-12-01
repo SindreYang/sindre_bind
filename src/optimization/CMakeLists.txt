@@ -17,7 +17,7 @@ if(SINDRE_BUILD_LSA_TR)
   add_subdirectory(lsa_tr)
 endif()
 
-option(SINDRE_BUILD_REGION_PUSH_RELABEL "Build experimental out-of-core grid solver (Boost required)" OFF)
+option(SINDRE_BUILD_REGION_PUSH_RELABEL "Build experimental out-of-core grid solver" OFF)
 if(SINDRE_BUILD_REGION_PUSH_RELABEL)
   add_subdirectory(region_push_relabel)
 endif()

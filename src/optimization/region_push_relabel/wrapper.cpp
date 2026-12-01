@@ -8,7 +8,6 @@
 #include <stdexcept>
 #include <vector>
 #include <iostream>
-#include <boost/type_traits/is_base_and_derived.hpp>
 #include "RegionPushRelabel.h"
 
 namespace py=pybind11;

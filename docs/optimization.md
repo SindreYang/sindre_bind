@@ -54,7 +54,7 @@ GraphCut 支持 method='qpbo'，仅限二值问题。构建选项 SINDRE_BUILD_Q
 
 ## RegionPushRelabel（实验性独立构建）
 上游 v1.08 原生规则网格最大流；二维四邻域、三维六邻域、非负整数容量。
-默认构建关闭，需 Boost thread/system；`pip install . -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON`。
+默认构建暂时关闭（等待跨平台及安全验证），无 Boost 依赖，仅需 C++17 标准库；`pip install . -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON`。
 目前单 worker，避免旧代码多线程异常跨线程传播；跨平台和多线程仍待验证。
 独立 solve 接口返回 source=0、sink=1，并核对 cut/flow 一致性。
 

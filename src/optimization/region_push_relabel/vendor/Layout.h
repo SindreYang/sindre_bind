@@ -8,8 +8,6 @@
 #ifndef _LAYOUT
 #define _LAYOUT
 
-#define _HAS_ITERATOR_DEBUGGING 0
-#define _SECURE_SCL 0
 
 #ifdef _MSC_VER
   #define INLINE __forceinline	// VC++
@@ -18,31 +16,29 @@
 #endif
 
 #include <set>
+#include <cmath>
+#include <algorithm>
+#include <mutex>
 #include <vector>
 using namespace std;
 
 #include "CompileTimeUtils.h"
 
-// Use Array to initialize an array of arcs, which just wraps mp::vector
-// If you need more than 50 arcs, you will have to directly use mp::vectorN instead of Array,
-// where N is the number of arcs you need. You will also need to include "boost/mpl/vector/vectorM.hpp"
-// where M is N rounded up to the next ten (e.g, vector30.hpp to use the vector24 template)
-
+// Arc lists use variadic C++17 templates.
 class LayoutTag {};
 
 template <typename OffsetVector, typename BlockDimensions>
-class Layout : LayoutTag
+class Layout : public LayoutTag
 {
 public:
 	// Type definitions
 	typedef OffsetVector OffsetVector_;
-	typedef all_equal_count<all_from<OffsetVector> > FromCountVector;
 
 	// Static constants
-	static const size_t DIM_COUNT = mp::size<typename mp::at_c<OffsetVector, 0>::type::Offset>::value + 1;
-	static const size_t NODE_EDGE_COUNT = mp::max_element<FromCountVector>::type::type::value;
-	static const size_t NODES_PER_CELL = mp::size<FromCountVector>::value;
-	static const size_t NODES_PER_BLOCK = NODES_PER_CELL * product<BlockDimensions>::value;
+	static const size_t DIM_COUNT = OffsetVector::dim;
+	static const size_t NODE_EDGE_COUNT = OffsetVector::max_count;
+	static const size_t NODES_PER_CELL = OffsetVector::cells;
+	static const size_t NODES_PER_BLOCK = NODES_PER_CELL * BlockDimensions::product;
 
 	// Static variables
 	static ptrdiff_t block_dimensions[DIM_COUNT];

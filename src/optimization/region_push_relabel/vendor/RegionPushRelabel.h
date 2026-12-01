@@ -11,16 +11,10 @@
 #ifndef _REGION_PUSH_RELABEL
 #define _REGION_PUSH_RELABEL
 
-#include <boost/thread.hpp>
-#include <boost/static_assert.hpp>
-using namespace boost;
-
-#define BOOST_PARAMETER_MAX_ARITY 7
-
-#include <boost/parameter/name.hpp>
-#include <boost/parameter/parameters.hpp>
-#include <boost/parameter/binding.hpp>
-namespace param = boost::parameter;
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#include <type_traits>
 
 #include <functional>
 #include <queue>
@@ -33,64 +27,28 @@ using namespace std;
 #include "DoublyLinkedArray.h"
 #include "Layout.h"
 
-// Class has 5 required parameters:
-// 2 required positional parameters: capacity type and flow type (must be first two)
-// 1 required keyword parameter: Layout
-// Class also has 6 optional parameters for configuration, all keyword:
-// ThreadCount, MaxBlocksPerRegion, DischargesPerBlock, BucketDensity, BlocksPerMemoryPage, GlobalUpdateFrequency
-
-// Template parameter definition using boost parameter
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_layout)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_thread_count)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_max_blocks_per_region)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_discharges_per_block)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_bucket_density)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_blocks_per_memory_page)
-BOOST_PARAMETER_TEMPLATE_KEYWORD(param_global_update_frequency)
-
-// Parameter signature class
-typedef param::parameters<
-	param::required<param::deduced<tag::param_layout>, is_base_and_derived<LayoutTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_thread_count>, is_base_and_derived<ThreadCountTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_max_blocks_per_region>, is_base_and_derived<MaxBlocksPerRegionTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_discharges_per_block>, is_base_and_derived<DischargesPerBlockTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_bucket_density>, is_base_and_derived<BucketDensityTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_blocks_per_memory_page>, is_base_and_derived<BlocksPerMemoryPageTag, mpl::_> >,
-	param::optional<param::deduced<tag::param_global_update_frequency>, is_base_and_derived<GlobalUpdateFrequencyTag, mpl::_> >
-> RegionPushRelabelParameters;
-
-// Grid Push Relabel class
+// Grid Push Relabel class: layout followed by optional tagged configuration.
 template <typename CapType, typename FlowType,
-	typename A0 = param::void_, typename A1 = param::void_, typename A2 = param::void_,
-	typename A3 = param::void_, typename A4 = param::void_, typename A5 = param::void_,
-	typename A6 = param::void_>
+	typename A0, typename A1 = void, typename A2 = void,
+	typename A3 = void, typename A4 = void, typename A5 = void,
+	typename A6 = void>
 class RegionPushRelabel : public MaxflowSolver<size_t, CapType, FlowType>
 {
 private:
-	// Template parameter extraction
-	typedef typename RegionPushRelabelParameters::bind<A0, A1, A2, A3, A4, A5, A6>::type Arguments;
+	// Standard C++17 configuration; only single-worker binding is validated.
+    using Layout=A0;
+    static_assert(std::is_base_of_v<LayoutTag, Layout>, "Layout must be the first option");
+    template<typename Tag,typename Default>
+    using Option=typename grid_option<Tag,Default,A1,A2,A3,A4,A5,A6>::type;
+    static constexpr char THREAD_COUNT=static_cast<char>(Option<ThreadCountTag,ThreadCount<1>>::value);
+    static_assert(Option<ThreadCountTag,ThreadCount<1>>::value==1,"Only one worker is currently supported");
+    static constexpr size_t MAX_BLOCKS_PER_REGION=Option<MaxBlocksPerRegionTag,MaxBlocksPerRegion<Layout::OffsetVector_::size+1>>::value;
+    static constexpr size_t DISCHARGES_PER_BLOCK=Option<DischargesPerBlockTag,DischargesPerBlock<Layout::NODES_PER_BLOCK*MAX_BLOCKS_PER_REGION/2>>::value;
+    static constexpr size_t BUCKET_DENSITY=Option<BucketDensityTag,BucketDensity<1>>::value;
+    static constexpr unsigned BLOCKS_PER_MEMORY_PAGE=Option<BlocksPerMemoryPageTag,BlocksPerMemoryPage<50>>::value;
+    static constexpr size_t GLOBAL_UPDATE_FREQUENCY=Option<GlobalUpdateFrequencyTag,GlobalUpdateFrequency<200>>::value;
 
-	typedef typename param::binding<Arguments, tag::param_layout>::type Layout;
-
-	typedef ThreadCount<1> DefaultThreadCount;
-	static const char THREAD_COUNT = (char)param::binding<Arguments, tag::param_thread_count, DefaultThreadCount>::type::value;
-
-	typedef MaxBlocksPerRegion<mpl::size<typename Layout::OffsetVector_>::value + 1> DefaultMaxBlocksPerRegion;
-	static const size_t MAX_BLOCKS_PER_REGION = param::binding<Arguments, tag::param_max_blocks_per_region, DefaultMaxBlocksPerRegion>::type::value;
-
-	typedef DischargesPerBlock<(Layout::NODES_PER_BLOCK * MAX_BLOCKS_PER_REGION / 2)> DefaultDischargesPerBlock;
-	static const size_t DISCHARGES_PER_BLOCK = param::binding<Arguments, tag::param_discharges_per_block, DefaultDischargesPerBlock>::type::value;
-
-	typedef BucketDensity<1> DefaultBucketDensity;
-	static const size_t BUCKET_DENSITY = param::binding<Arguments, tag::param_bucket_density, DefaultBucketDensity>::type::value;
-
-	typedef BlocksPerMemoryPage<50> DefaultBlocksPerMemoryPage;
-	static const unsigned BLOCKS_PER_MEMORY_PAGE = (unsigned)param::binding<Arguments, tag::param_blocks_per_memory_page, DefaultBlocksPerMemoryPage>::type::value;
-
-	typedef GlobalUpdateFrequency<200> DefaultGlobalUpdateFrequency;
-	static const size_t GLOBAL_UPDATE_FREQUENCY = param::binding<Arguments, tag::param_global_update_frequency, DefaultGlobalUpdateFrequency>::type::value;
-
-	// More constants
+    // More constants
 	static const size_t BUCKET_DENSITY_BITS = log_n<BUCKET_DENSITY, 2>::value;
 	static const size_t MAX_RELABELS_PER_BLOCK = max_of<Layout::NODES_PER_BLOCK, DISCHARGES_PER_BLOCK>::value;
 	static const size_t LOCAL_WORK_THRESHOLD = MAX_BLOCKS_PER_REGION * DISCHARGES_PER_BLOCK * GLOBAL_UPDATE_FREQUENCY;
@@ -181,17 +139,17 @@ private:
 	};
 
 	// Shared variables
-	boost::mutex active_mutex;
+	std::mutex active_mutex;
 	DoublyLinkedArray<size_t>* active;
 
-	boost::mutex busy_mutex;
-	boost::condition_variable gap_cond;
-	boost::condition_variable work_cond;
+	std::mutex busy_mutex;
+	std::condition_variable gap_cond;
+	std::condition_variable work_cond;
 	bool work_done;
 	int busy_count;
 	int gap_count;
 
-	boost::mutex data_mutex;
+	std::mutex data_mutex;
 	size_t* label_counts;
 	bool gap_found;
 	vector<size_t> possible_gaps;
