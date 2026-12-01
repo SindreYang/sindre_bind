@@ -78,3 +78,7 @@ oneTBB 上游不支持静态构建，改为动态运行库随 wheel 安装（Lin
 ## C++20 回归修复（实际联合 CI）
 
 修复 Optimizer lambda 中构造参数遮蔽成员的错误（this->mRes）；Instant Meshes 使用 Eigen 3.4.0 固定源码 3147391d946bb4b6c68edd901f2add6ac1f31f8c，替换旧 NanoGUI Eigen，不恢复被删除的 STL 接口。C++20 guard 不误判纯 C 翻译单元，MeshFix 显式要求 cxx_std_20。xatlas 异常输入测试不再导入未启用的 Instant Meshes。独立 xatlas 整数安全补丁同步纳入本 PR。源码归档要求新 Eigen 的头文件及许可。所有改动需重新经过实际 CI；DenseCRF Eigen 暂不更改，若实际构建发现兼容问题再按模块修复。
+
+## Debug 崩溃诊断与 Windows 数学常量
+
+Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 double 常量语义。BVH 原先写入固定栈后才断言，现于每次写入前检查边界，超过容量抛出异常；并未禁用其他断言。批处理层级对象补 RAII 析构，复用原始 free() 清理邻接数组。上一轮 Debug sanitizer 构建成功，但 test_remesh 中 SIGABRT，具体断言未输出；本轮 CI 使用 pytest -s -vv 与失败后 GDB 原生线程回溯，不宣称已定位或修复该 SIGABRT。Linux Release 上一轮 30 功能 + 4 压力通过，完整 sdist 34 通过；Windows 与全库 sanitizer 仍需重验。BVH 超深时返回明确错误而非隐式修改网格。

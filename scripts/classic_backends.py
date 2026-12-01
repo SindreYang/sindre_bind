@@ -4,6 +4,7 @@ This is an experimental source-build path, not part of the default wheel.
 No algorithm is reimplemented. Patch anchors must match exactly once.
 """
 import argparse
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -261,6 +262,17 @@ def patch_instant_cxx20(vendor, scratch):
     p = root / "src/common.h"
     replace(p, "#include <tbb/tbb.h>",
         "#include <tbb/tbb.h>\n#include <tbb/global_control.h>\n#include <tbb/parallel_invoke.h>\n#include <memory>\n#include <exception>")
+    # Use the standard C++20 constant instead of platform-dependent M_PI.
+    replace(root / "src/common.h", "#include <Eigen/Core>",
+        "#include <numbers>\n#include <Eigen/Core>")
+    for filename in ("common.h", "normal.cpp", "adjacency.cpp", "extract.cpp",
+                     "hierarchy.cpp", "bvh.cpp", "field.cpp"):
+        p = root / "src" / filename
+        data = p.read_text(encoding="utf-8")
+        updated, count = re.subn(r"\bM_PI\b", "std::numbers::pi", data)
+        if not count:
+            raise RuntimeError(f"Expected legacy pi constant in {p}")
+        p.write_text(updated, encoding="utf-8")
     p = root / "src/field.cpp"
     replace(p, "    tbb::task_scheduler_init init(nprocs);",
         "    std::unique_ptr<tbb::global_control> limit;\n"
@@ -288,6 +300,32 @@ def patch_instant_cxx20(vendor, scratch):
     BVHBuildTask(*this, 0u, mIndices, mIndices + total_size, temp.data()).execute();""")
     replace(p, "tbb::parallel_deterministic_reduce(range, 0, map, reduce)",
         "tbb::parallel_deterministic_reduce(range, 0.0, map, reduce)")
+    # The original traversal asserted only AFTER writing into its fixed stack.
+    # Check before every push in release AND debug; a full stack is valid.
+    p = root / "src/bvh.cpp"
+    data = p.read_text(encoding="utf-8")
+    old = "    uint32_t stack_idx = 0;"
+    if data.count(old) != 6:
+        raise RuntimeError("Unexpected BVH traversal count")
+    # Replace original assignments before adding the helper (avoid recursion).
+    data, count = re.subn(r"stack\[stack_idx\+\+\] = ([^;]+);", r"push_node(\1);", data)
+    if count != 11:
+        raise RuntimeError(f"Unexpected BVH push count: {count}")
+    data = data.replace(old, old + """
+    auto push_node = [&](uint32_t child) {
+        if (stack_idx >= 64)
+            throw std::runtime_error("BVH traversal depth exceeds fixed stack");
+        stack[stack_idx++] = child;
+    };""")
+    data, count = re.subn(r"(?m)^[ \t]*assert\(stack_idx<64\);\n", "", data)
+    if count != 8:
+        raise RuntimeError(f"Unexpected BVH assertion count: {count}")
+    p.write_text(data, encoding="utf-8")
+    # Batch-created hierarchies own adjacency arrays but previously did not free
+    # them on destruction (the GUI calls free() explicitly). free() is idempotent.
+    p = root / "src/hierarchy.h"
+    replace(p, "    MultiResolutionHierarchy();",
+        "    MultiResolutionHierarchy();\n    ~MultiResolutionHierarchy() { free(); }\n    MultiResolutionHierarchy(const MultiResolutionHierarchy &) = delete;\n    MultiResolutionHierarchy &operator=(const MultiResolutionHierarchy &) = delete;")
     # Worker exceptions must be propagated to Python, never std::terminate.
     p = root / "src/field.h"
     replace(p, "    Optimizer(MultiResolutionHierarchy &mRes, bool interactive);",

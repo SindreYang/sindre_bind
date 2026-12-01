@@ -172,6 +172,7 @@ jobs:
       - run: python scripts/classic_backends.py instant_meshes --workspace native-sources --stage-native
       - run: python scripts/classic_backends.py lkh --workspace native-sources --stage-native
       - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_EXPECT_COMPILER=Clang" --config-settings "cmake.define.SINDRE_SANITIZERS=ON" --config-settings "cmake.build-type=Debug" --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
+      - run: sudo apt-get install -y gdb
       - name: Run native tests and isolated stress
         shell: bash
         run: |
@@ -180,4 +181,16 @@ jobs:
           export LD_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py tests/test_classic_stability.py -q
+          # Do not capture native stderr: Eigen/assert/ASan diagnostics must reach CI.
+          status=0
+          python -X faulthandler -m pytest -s -vv tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py tests/test_classic_stability.py || status=$?
+          if [ "$status" -ne 0 ]; then
+            # GDB itself must not preload the instrumented runtime; the inferior must.
+            timeout 180 env -u LD_PRELOAD gdb --batch \
+              -ex "set environment LD_PRELOAD $LD_PRELOAD" \
+              -ex "set environment ASAN_OPTIONS $ASAN_OPTIONS" \
+              -ex "set environment UBSAN_OPTIONS $UBSAN_OPTIONS" \
+              -ex run -ex "thread apply all bt 25" \
+              --args python -X faulthandler -m pytest -s -vv tests/test_instant_meshes.py || true
+            exit "$status"
+          fi
