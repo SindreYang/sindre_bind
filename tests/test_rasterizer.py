@@ -107,3 +107,66 @@ def test_camera_crossing_original_barycentrics(behind_w):
 def test_behind_camera():
     v=V.copy(); v[:,3]=-1
     assert not r.rasterize(v,F,20,20).mask.any()
+
+def test_project_to_mesh_constant_and_unobserved():
+    result=r.rasterize(V,F,31,19)
+    image=np.full((19,31,4),[1,2,3,4],dtype=np.float32)
+    image[~result.mask]=np.nan
+    a,w=r.project_to_mesh(result,F,image,4)
+    np.testing.assert_allclose(a[:3],np.tile([1,2,3,4],(3,1)),atol=1e-12)
+    assert (w[:3]>0).all()
+    assert w[3]==0 and (a[3]==0).all()
+    assert np.isclose(w.sum(),result.mask.sum())
+
+def test_project_to_mesh_reference():
+    rng=np.random.default_rng(18)
+    result=r.rasterize(V,F,17,21)
+    image=rng.random((21,17,7),dtype=np.float32)
+    conf=rng.random((21,17),dtype=np.float32)
+    a,w=r.project_to_mesh(result,F,image,3,confidence=conf)
+    b=result.barycentric[result.mask].astype(float)
+    b/=b.sum(axis=1,keepdims=True)
+    weights=b*conf[result.mask,None]
+    expected_w=weights.sum(axis=0)
+    expected_a=(weights.T@image[result.mask].astype(float))/expected_w[:,None]
+    np.testing.assert_allclose(w,expected_w,rtol=1e-12,atol=1e-12)
+    np.testing.assert_allclose(a,expected_a,rtol=1e-12,atol=1e-12)
+
+def test_fuse_multiview_streaming():
+    result=r.rasterize(V,F,11,13)
+    images=(np.full((13,11),v,dtype=np.float32) for v in (2,6))
+    views=((result,im,np.full((13,11),c,dtype=np.float32))
+           for im,c in zip(images,(1,3)))
+    a,w=r.fuse_multiview(views,F,4)
+    np.testing.assert_allclose(a[:3],5)
+    assert a[3]==0 and w[3]==0
+    assert np.isclose(w.sum(),4*result.mask.sum())
+
+def test_project_invalid_inputs():
+    result=r.rasterize(V,F,9,9)
+    image=np.ones((9,9),np.float32)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image,2)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image,3,max_output_bytes=1)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image,3,confidence=-image)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image*np.nan,3)
+    with pytest.raises(ValueError):
+        r.fuse_multiview([],F,3)
+    bad=r.RasterResult(np.full((9,9),10,np.int32),result.barycentric,result.depth)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(bad,F,image,3)
+    bad=r.RasterResult(result.face_id,np.full((9,9,3),np.nan,np.float32),result.depth)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(bad,F,image,3)
+
+def test_render_multiview():
+    m=np.eye(4); moved=m.copy(); moved[0,3]=5
+    views=r.render_multiview(V[:,:3],F,iter([m,moved]),21,17)
+    first=next(views); second=next(views)
+    assert first.mask.any() and not second.mask.any()
+    np.testing.assert_array_equal(first.face_id,r.rasterize(V,F,21,17).face_id)
+    with pytest.raises(StopIteration):
+        next(views)
