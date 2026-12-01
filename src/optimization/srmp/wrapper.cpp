@@ -1,3 +1,4 @@
+// SRMP 原生离散能量优化绑定，支持高阶因子与批量成对因子。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -11,6 +12,25 @@
 namespace py=pybind11;
 using Arr=py::array_t<double,py::array::c_style>;
 using Scope=py::array_t<int,py::array::c_style>;
+// 构建稠密高阶因子并执行 SRMP。
+//
+// Args:
+//     unary: 连续 (N, K) 一元代价。
+//     scopes: 各因子的零基 int32 节点索引。
+//     costs: 按索引轴顺序展平的因子代价。
+//     iterations: 正整数迭代上限。
+//     tolerance: 非负容差。
+//
+// Returns:
+//     近似标签与能量下界。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//     std::overflow_error: 代价表超过预算时。
+//
+// Notes:
+//     独立复制可变代价缓冲区。
 static py::tuple solve(const Arr& unary,const std::vector<Scope>& scopes,const std::vector<Arr>& costs,int iterations,double tolerance){
     if(unary.ndim()!=2||unary.shape(0)<1||unary.shape(0)>10000000||unary.shape(1)<2||unary.shape(1)>4096||scopes.size()!=costs.size()||iterations<1||!std::isfinite(tolerance)||tolerance<0)
         throw std::invalid_argument("Invalid SRMP input or iteration controls");
@@ -55,6 +75,26 @@ static py::tuple solve(const Arr& unary,const std::vector<Scope>& scopes,const s
 
 // Bulk pairwise input: avoid constructing one Python scope/table per edge.
 // The solver may update its cost buffers, so own independent mutable copies.
+// 使用批量成对因子入口执行 SRMP。
+//
+// Args:
+//     unary: 连续 (N, K) 一元代价。
+//     edges: 连续 (M, 2) int32 边索引。
+//     weights: 连续 (M,) 边权。
+//     pairwise: 连续 (K, K) 共享代价。
+//     iterations: 正整数迭代限制。
+//     tolerance: 非负容差。
+//
+// Returns:
+//     近似标签与能量下界。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//     std::overflow_error: 稠密因子预算不足时。
+//
+// Notes:
+//     复制独立可变缓冲区，避免逐边 Python 对象。
 static py::tuple solve_pairwise(const Arr& unary,const Scope& edges,const Arr& weights,const Arr& pairwise,int iterations,double tolerance){
     if(unary.ndim()!=2||unary.shape(0)<1||unary.shape(0)>10000000||unary.shape(1)<2||unary.shape(1)>4096||
        edges.ndim()!=2||edges.shape(1)!=2||weights.ndim()!=1||weights.size()!=edges.shape(0)||
@@ -106,5 +146,44 @@ static py::tuple solve_pairwise(const Arr& unary,const Scope& edges,const Arr& w
     if(!std::isfinite(bound))throw std::runtime_error("Nonfinite SRMP lower bound");
     return py::make_tuple(labels,bound);
 }
-PYBIND11_MODULE(_srmp,m){m.def("solve",&solve);m.def("solve_pairwise",&solve_pairwise);}
+PYBIND11_MODULE(_srmp,m){
+    m.doc()="SRMP 原生离散能量优化绑定，支持高阶因子与批量成对因子。";
+    m.def("solve",&solve, py::arg("unary"), py::arg("scopes"), py::arg("costs"), py::arg("iterations"), py::arg("tolerance"), R"doc(构建稠密高阶因子并执行 SRMP。
+
+Args:
+    unary: 连续 (N, K) 一元代价。
+    scopes: 各因子的零基 int32 节点索引。
+    costs: 按索引轴顺序展平的因子代价。
+    iterations: 正整数迭代上限。
+    tolerance: 非负容差。
+
+Returns:
+    近似标签与能量下界。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+    OverflowError: 代价表超过预算时。
+
+Notes:
+    独立复制可变代价缓冲区。)doc");m.def("solve_pairwise",&solve_pairwise, py::arg("unary"), py::arg("edges"), py::arg("weights"), py::arg("pairwise"), py::arg("iterations"), py::arg("tolerance"), R"doc(使用批量成对因子入口执行 SRMP。
+
+Args:
+    unary: 连续 (N, K) 一元代价。
+    edges: 连续 (M, 2) int32 边索引。
+    weights: 连续 (M,) 边权。
+    pairwise: 连续 (K, K) 共享代价。
+    iterations: 正整数迭代限制。
+    tolerance: 非负容差。
+
+Returns:
+    近似标签与能量下界。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+    OverflowError: 稠密因子预算不足时。
+
+Notes:
+    复制独立可变缓冲区，避免逐边 Python 对象。)doc");}
 

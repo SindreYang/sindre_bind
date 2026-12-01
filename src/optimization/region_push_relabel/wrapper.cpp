@@ -1,3 +1,4 @@
+// 实验性 RegionPushRelabel 规则网格最大流绑定。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -21,6 +22,24 @@ using Grid3=Array<Arc<0,0,Offsets<1,0,0>>,Arc<0,0,Offsets<-1,0,0>>,
 using Solver2=RegionPushRelabel<Capacity,Capacity,Layout<Grid2,BlockDimensions<8,8>>,ThreadCount<1>,BlocksPerMemoryPage<4>>;
 using Solver3=RegionPushRelabel<Capacity,Capacity,Layout<Grid3,BlockDimensions<8,8,8>>,ThreadCount<1>,BlocksPerMemoryPage<4>>;
 
+// 构建指定维度的规则网格并验证割能量。
+//
+// Args:
+//     source: 源端容量数组。
+//     sink: 汇端容量数组。
+//     fw: 各轴正向容量数组。
+//     bw: 各轴反向容量数组。
+//
+// Returns:
+//     标签数组及最大流的元组。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//     std::overflow_error: 网格规模或容量累计越界时。
+//
+// Notes:
+//     构造阶段保留 GIL，计算阶段释放 GIL。
 template<class Solver>
 static py::tuple run(const Arr& source,const Arr& sink,const std::vector<Arr>& fw,const std::vector<Arr>& bw){
     const int dim=static_cast<int>(source.ndim());
@@ -90,12 +109,39 @@ static py::tuple run(const Arr& source,const Arr& sink,const std::vector<Arr>& f
     if(cut!=flow)throw std::runtime_error("RegionPushRelabel cut/flow mismatch");
     return py::make_tuple(labels,flow);
 }
+// 按输入维度选择二维或三维网格求解器。
+//
+// Args:
+//     source: 源端容量数组。
+//     sink: 汇端容量数组。
+//     fw: 各轴正向容量数组。
+//     bw: 各轴反向容量数组。
+//
+// Returns:
+//     标签数组及最大流；源为 0，汇为 1。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
 static py::tuple solve(Arr source,Arr sink,std::vector<Arr> fw,std::vector<Arr> bw){
     if(source.ndim()==2)return run<Solver2>(source,sink,fw,bw);
     if(source.ndim()==3)return run<Solver3>(source,sink,fw,bw);
     throw std::invalid_argument("Grid must be 2D or 3D");
 }
 PYBIND11_MODULE(_region_push_relabel,m){
-    m.doc()="Experimental out-of-core regular-grid maxflow";
-    m.def("solve",&solve);
+    m.doc()="实验性 RegionPushRelabel 规则网格最大流绑定。";
+    m.def("solve",&solve, py::arg("source"), py::arg("sink"), py::arg("fw"), py::arg("bw"), R"doc(按输入维度选择二维或三维网格求解器。
+
+Args:
+    source: 源端容量数组。
+    sink: 汇端容量数组。
+    fw: 各轴正向容量数组。
+    bw: 各轴反向容量数组。
+
+Returns:
+    标签数组及最大流；源为 0，汇为 1。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。)doc");
 }

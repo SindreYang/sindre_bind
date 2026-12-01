@@ -1,3 +1,4 @@
+// LSA-TR 原生二值优化绑定，构造局部次模子问题并管理信赖域。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <algorithm>
@@ -12,9 +13,37 @@ namespace py=pybind11;
 using Real=py::array_t<double,py::array::c_style>;
 using Edges=py::array_t<long long,py::array::c_style>;
 using Labels=py::array_t<int,py::array::c_style>;
+// 保存二次能量项的两个节点及系数。
 struct Term {int a,b;double q;};
+// 将 QPBO 内部错误转换为异常。
+//
+// Args:
+//     msg: 原生错误消息。
+//
+// Raises:
+//     std::runtime_error: 原生求解器报告错误时。
 static void fail(const char* msg){throw std::runtime_error(msg);}
 
+// 使用 Hamming 信赖域求解二值能量。
+//
+// Args:
+//     unary: 连续 (N, 2) 双精度一元代价。
+//     edges: 连续 (M, 2) 整数边，端点递增且唯一。
+//     pairwise: 连续 (M, 2, 2) 逐边代价。
+//     initial: 连续 (N,) 二值初始标签。
+//     max_iterations: 正整数迭代限制。
+//     tolerance: 非负收敛容差。
+//     initial_penalty: 初始非负惩罚。
+//
+// Returns:
+//     标签、能量和迭代次数组成的元组。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//
+// Notes:
+//     求解阶段释放 GIL。
 static py::tuple solve(Real unary,Edges edges,Real pairwise,Labels initial,
                        int max_iterations,double tolerance,double initial_penalty){
     auto u=unary.unchecked<2>();auto e=edges.unchecked<2>();
@@ -114,8 +143,27 @@ static py::tuple solve(Real unary,Edges edges,Real pairwise,Labels initial,
 }
 
 PYBIND11_MODULE(_lsa_tr,m){
-    m.doc()="LSA-TR Hamming trust-region binary pairwise optimizer";
+    m.doc()="LSA-TR 原生二值优化绑定，构造局部次模子问题并管理信赖域。";
     m.def("solve",&solve,py::arg("unary").noconvert(),py::arg("edges").noconvert(),
         py::arg("pairwise").noconvert(),py::arg("initial").noconvert(),
-        py::arg("max_iterations"),py::arg("tolerance"),py::arg("initial_penalty"));
+        py::arg("max_iterations"),py::arg("tolerance"),py::arg("initial_penalty"), R"doc(使用 Hamming 信赖域求解二值能量。
+
+Args:
+    unary: 连续 (N, 2) 双精度一元代价。
+    edges: 连续 (M, 2) 整数边，端点递增且唯一。
+    pairwise: 连续 (M, 2, 2) 逐边代价。
+    initial: 连续 (N,) 二值初始标签。
+    max_iterations: 正整数迭代限制。
+    tolerance: 非负收敛容差。
+    initial_penalty: 初始非负惩罚。
+
+Returns:
+    标签、能量和迭代次数组成的元组。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+
+Notes:
+    求解阶段释放 GIL。)doc");
 }

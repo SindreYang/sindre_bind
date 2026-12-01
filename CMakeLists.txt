@@ -1,3 +1,4 @@
+# 全库构建入口：统一 C++20、编译器及可选原生模块。
 cmake_minimum_required(VERSION 3.20)
 project(sindre_bind VERSION 1.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
@@ -8,6 +9,10 @@ if(SINDRE_EXPECT_COMPILER AND (NOT CMAKE_CXX_COMPILER_ID STREQUAL SINDRE_EXPECT_
 endif()
 message(STATUS "sindre_bind: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, C++${CMAKE_CXX_STANDARD}")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# 原生导出的中文文档必须以 UTF-8 编译，避免 Windows 本地代码页破坏字符串。
+if(MSVC)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+endif()
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "sindre_bind supports Windows and Linux")
 endif()
