@@ -71,3 +71,17 @@ def test_unaligned_numpy():
     a[0]=-1; a[1]=1
     v,f=mc.marching_cubes(a,0)
     assert np.allclose(v[:,0],.5) and len(f)==2
+
+def test_double_isovalue_precision():
+    """保留 double 阈值，避免为兼容上游 float 接口而损失精度。"""
+    a=np.zeros((2,2,2),dtype=np.float32)
+    a[1]=1
+    level=0.15
+    rounded=float(np.float32(level))
+    assert level != rounded
+    v,f=mc.marching_cubes(a,level)
+    v32,f32=mc.marching_cubes(a,rounded)
+    np.testing.assert_array_equal(f,f32)
+    np.testing.assert_allclose(v[:,0],level,rtol=0,atol=1e-15)
+    np.testing.assert_allclose(v32[:,0],rounded,rtol=0,atol=1e-15)
+    assert np.max(np.abs(v[:,0]-v32[:,0]))>1e-9
