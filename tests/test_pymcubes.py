@@ -57,3 +57,17 @@ for x in (np.empty((0,3,3)), np.empty((2,2)), np.full((2,2,2),np.nan)):
     except ValueError: pass
     else: raise AssertionError("accepted invalid data")
 """],check=True,timeout=30)
+
+def test_all_cube_cases():
+    for case in range(256):
+        a=np.array([(case>>i)&1 for i in range(8)],np.float32).reshape(2,2,2)
+        v,f=mc.marching_cubes(a,.5)
+        assert np.isfinite(v).all()
+        assert ((v>=0)&(v<=1)).all()
+        assert f.size==0 or (f.min()>=0 and f.max()<len(v))
+
+def test_unaligned_numpy():
+    a=np.ndarray((2,2,2),dtype=np.float64,buffer=bytearray(65),offset=1)
+    a[0]=-1; a[1]=1
+    v,f=mc.marching_cubes(a,0)
+    assert np.allclose(v[:,0],.5) and len(f)==2
