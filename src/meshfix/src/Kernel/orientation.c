@@ -31,7 +31,7 @@
 // This code is inspired on ideas first published in the following paper:
 // Jonathan Richard Shewchuk. Adaptive Precision Floating-Point Arithmetic 
 // and Fast Robust Geometric Predicates, Discrete & Computational Geometry
-// 18(3):305–363, October 1997.
+// 18(3):305â€“363, October 1997.
 //
 
 #include <math.h>
@@ -70,24 +70,27 @@ int _fesze(int elen, double *e, int flen, double *f, double *h)
   double Q, Qnew, hh, _bvr, _avr, _brn, _arn, enow, fnow;
   int eindex, findex, hindex;
 
+  /* Do not fetch the next term after an expansion is exhausted. The
+   * accumulator and rounding order are unchanged; the exhausted value
+   * is never used again. This is shared by the 2D and 3D predicates. */
   enow = e[0];
   fnow = f[0];
   eindex = findex = 0;
   if ((fnow > enow) == (fnow > -enow)) {
     Q = enow;
-    enow = e[++eindex];
+    if (++eindex < elen) enow = e[eindex];
   } else {
     Q = fnow;
-    fnow = f[++findex];
+    if (++findex < flen) fnow = f[findex];
   }
   hindex = 0;
   if ((eindex < elen) && (findex < flen)) {
     if ((fnow > enow) == (fnow > -enow)) {
       FTS(enow, Q, Qnew, hh);
-      enow = e[++eindex];
+      if (++eindex < elen) enow = e[eindex];
     } else {
       FTS(fnow, Q, Qnew, hh);
-      fnow = f[++findex];
+      if (++findex < flen) fnow = f[findex];
     }
     Q = Qnew;
     if (hh != 0.0) {
@@ -96,10 +99,10 @@ int _fesze(int elen, double *e, int flen, double *f, double *h)
     while ((eindex < elen) && (findex < flen)) {
       if ((fnow > enow) == (fnow > -enow)) {
         TWS(Q, enow, Qnew, hh);
-        enow = e[++eindex];
+        if (++eindex < elen) enow = e[eindex];
       } else {
         TWS(Q, fnow, Qnew, hh);
-        fnow = f[++findex];
+        if (++findex < flen) fnow = f[findex];
       }
       Q = Qnew;
       if (hh != 0.0) {
@@ -109,7 +112,7 @@ int _fesze(int elen, double *e, int flen, double *f, double *h)
   }
   while (eindex < elen) {
     TWS(Q, enow, Qnew, hh);
-    enow = e[++eindex];
+    if (++eindex < elen) enow = e[eindex];
     Q = Qnew;
     if (hh != 0.0) {
       h[hindex++] = hh;
@@ -117,7 +120,7 @@ int _fesze(int elen, double *e, int flen, double *f, double *h)
   }
   while (findex < flen) {
     TWS(Q, fnow, Qnew, hh);
-    fnow = f[++findex];
+    if (++findex < flen) fnow = f[findex];
     Q = Qnew;
     if (hh != 0.0) {
       h[hindex++] = hh;
