@@ -172,7 +172,7 @@ def patch_instant_memory(vendor):
         """    if (output_faces && output_vertices) { output_faces->swap(F_extr); output_vertices->swap(O_extr); }
     else write_mesh(output, F_extr, O_extr, MatrixXf(), Nf_extr);""")
     p = vendor / "src/bindings.cpp"
-    replace(p, "#include <locale>", "#include <locale>\n#include <vector>")
+    replace(p, "#include <locale>", "#include <locale>\n#include <vector>\n#include <mutex>")
     source = p.read_text(encoding="utf-8")
     i = source.index("    // Create temporary files with RAII cleanup")
     end = "    return read_temp_mesh(output_file.path);"
@@ -207,9 +207,16 @@ def patch_instant_memory(vendor):
         float area=e1.cross(e2).squaredNorm();
         if (!std::isfinite(area) || !(area>0)) throw std::invalid_argument("Degenerate triangle");
     }
-    batch_process("<memory>","<memory>",rosy,posy,target_edge_length,target_face_count,
-        target_vertex_count,crease_angle,extrinsic,align_to_boundaries,smooth_iterations,
-        knn_points,pure_quad,deterministic,&F,&V,&outF,&outV);
+    // 输入已复制至本地矩阵。纯原生计算释放 GIL，但保护上游进程级状态。
+    // 先释放 GIL 再加锁；离开作用域时先解锁，再重新获取 GIL，避免锁顺序反转。
+    {
+        static std::mutex batch_mutex;
+        py::gil_scoped_release release;
+        std::lock_guard<std::mutex> guard(batch_mutex);
+        batch_process("<memory>","<memory>",rosy,posy,target_edge_length,target_face_count,
+            target_vertex_count,crease_angle,extrinsic,align_to_boundaries,smooth_iterations,
+            knn_points,pure_quad,deterministic,&F,&V,&outF,&outV);
+    }
     if (outV.rows()!=3 || outV.cols()<=0 || outV.cols()>std::numeric_limits<int>::max() ||
         outF.cols()<=0 || (outF.rows()!=3 && outF.rows()!=4))
         throw std::runtime_error("Invalid remeshing output");

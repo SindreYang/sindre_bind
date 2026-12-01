@@ -1,13 +1,27 @@
-"""Native Instant Meshes remeshing. This is not mesh repair."""
+"""Instant Meshes 内存重网格接口，不承担网格修复职责。"""
 import numpy as np
 from . import _instant_meshes
 
 def remesh(vertices, faces, **options):
-    """Remesh in memory. posy=3 returns triangles, posy=4 returns quads.
+    """基于原始 Instant Meshes 算法重建网格。
 
-    For quad-dominant output (pure_quad=False), upstream irregular polygons
-    are represented by triangle fans with the final index repeated in each
-    four-index row. Pure quads are the default for posy=4.
+    Args:
+        vertices: 有限的 (N, 3) 实数顶点数组，转换为 float32。
+        faces: (M, 3) 或 (M, 4) 整数面索引，零基。
+        **options: 原生参数，如 target_vertex_count、target_face_count、
+            target_edge_length、rosy、posy、pure_quad 和 deterministic。
+
+    Returns:
+        独立的新顶点及面索引数组，不修改输入。
+
+    Raises:
+        ValueError: 输入形状、索引或参数非法。
+        RuntimeError: 原生计算失败或返回无效网格。
+
+    Notes:
+        posy=3 返回三角面；posy=4 默认纯四边形。
+        pure_quad=False 时，不规则多边形可能由末位索引重复的四列面表示。
+        原生计算串行保护上游全局状态，同时释放 Python GIL。
     """
     if options.get("posy",4)==4:
         options.setdefault("pure_quad",True)

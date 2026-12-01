@@ -1,8 +1,7 @@
-"""LKH-3.0.8 TSP/ATSP via the bundled, patched elkai C binding.
+"""基于固定 LKH-3.0.8 的 TSP/ATSP 整数距离矩阵求解。
 
-The native solver uses process-global state; retain the GIL and serialize calls.
-Only validated integer distance matrices are accepted. No arbitrary TSPLIB text
-is exposed publicly.
+原生求解器使用进程级状态，因此保留 GIL 并串行调用。
+公开接口不接受任意 TSPLIB 文本。
 """
 import operator
 import numpy as np
@@ -10,11 +9,24 @@ import numpy as np
 from . import _lkh
 
 def solve_tsp(distances, *, runs=10):
-    """Return a closed zero-based tour of a nonnegative integer cost matrix.
+    """求解非负整数距离矩阵的闭合旅行商路径。
 
-    Symmetric and asymmetric matrices are supported. Floating point costs
-    must be scaled/rounded explicitly by the caller. The conservative cost
-    limit protects LKH's signed integer arithmetic, including ATSP transforms.
+    Args:
+        distances: (N, N) 整数距离矩阵，N 为 3 至 20000，对角为零。
+            支持对称与非对称矩阵；浮点代价须由调用方显式缩放取整。
+        runs: 原生搜索重复次数，正整数，默认 10。
+
+    Returns:
+        长度 N+1 的 int64 零基闭合路径，首尾相同。
+
+    Raises:
+        ValueError: 矩阵形状、距离范围或搜索次数非法。
+        TypeError: runs 不是整数。
+        RuntimeError: 原生求解失败或返回非法路径。
+
+    Notes:
+        代价上限保护 LKH 有符号整数计算及 ATSP 变换。
+        启发式搜索不保证所有输入的全局最优解。
     """
     if isinstance(runs, (bool, np.bool_)):
         raise ValueError("runs must be a positive integer")

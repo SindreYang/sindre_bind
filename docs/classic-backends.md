@@ -114,3 +114,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## 集成最新 main 与 Windows 已验收修复
 
 独立 Windows 私有 DLL 分支 fd16ff9 的正式 wheel 3/3 成功。将关闭 MSVC 隐式链接的补丁与 xatlas OpenNL 修复、性能和作用域泄漏检查整合。同步 main 07dd367b 的中文注释、运行时文档及 CI 审查要求，保留原有所有维护文件变化。此集成分支还需补齐新增经典算法文件的中文注释及原生运行时文档，不宣称已经满足规范。
+
+## Instant Meshes 线程池与 GIL
+
+7d5ba44 的 ASan Debug 完成 100 次顺序调用（460.21 秒），线程池阶段 watchdog 120 秒超时；日志表明超时前仍有原生计算进展，所有 Python 工作线程停留在 remesh，不能仅据此确认原生死锁。纯 C++ batch_process 使用本地矩阵，因此在该作用域释放 GIL，同时使用独立原生 mutex 串行保护上游进程级状态；先释放 GIL 后锁定，先解锁后恢复 GIL。输入验证、数组创建和输出验证仍持 GIL。不缩减压力调用数或关闭检测。同步补充四模块 Python 入口及 DenseCRF 原生接口中文文档；其余维护脚本、xatlas 原生导出及文件头仍需审查。
