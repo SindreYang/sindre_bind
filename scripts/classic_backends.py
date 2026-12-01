@@ -228,7 +228,93 @@ def patch_instant_memory(vendor):
             ff(i,k)=static_cast<int>(x);
         }
     return std::make_tuple(result_v,result_f);""" + source[j:]
+    # Do not expose the old file wrapper in the integrated module.
+    i = source.index('    m.def("remesh_file",')
+    source = source[:i] + "}\n"
     p.write_text(source, encoding="utf-8")
+
+def patch_instant_cxx20(vendor):
+    """Migrate scheduler APIs only; keep upstream geometry and optimization."""
+    root = vendor / "external/instant-meshes"
+    tbb = vendor / "external/oneTBB"
+    run("git", "clone", "--no-checkout", "https://github.com/uxlfoundation/oneTBB.git", str(tbb))
+    run("git", "checkout", "--detach", "45587e94dfb6dfe00220c5f520020a5bc745e92f", cwd=tbb)
+    shutil.rmtree(tbb / ".git")
+    # Avoid stale duplicate legacy TBB headers in the native include path.
+    shutil.rmtree(root / "ext/tbb")
+    p = root / "src/common.h"
+    replace(p, "#include <tbb/tbb.h>",
+        "#include <tbb/tbb.h>\n#include <tbb/global_control.h>\n#include <tbb/parallel_invoke.h>\n#include <memory>")
+    p = root / "src/field.cpp"
+    replace(p, "    tbb::task_scheduler_init init(nprocs);",
+        "    std::unique_ptr<tbb::global_control> limit;\n"
+        "    if (nprocs > 0) limit = std::make_unique<tbb::global_control>(tbb::global_control::max_allowed_parallelism, static_cast<size_t>(nprocs));")
+    p = root / "src/bvh.cpp"
+    replace(p, "struct BVHBuildTask : public tbb::task {", "struct BVHBuildTask {")
+    replace(p, "    task *execute() {", "    void execute() {")
+    data = p.read_text(encoding="utf-8")
+    start = data.index("    void execute() {")
+    end = data.index("    static void execute_serially(", start)
+    body = data[start:end].replace("return nullptr;", "return;")
+    i = body.index("        /* Create an empty parent task */")
+    j = body.index("        return this;", i) + len("        return this;")
+    body = body[:i] + """        // Same disjoint child ranges, joined before this frame returns.
+        tbb::parallel_invoke(
+            [&] { BVHBuildTask(bvh, node_idx_left, start, start+left_count, temp).execute(); },
+            [&] { BVHBuildTask(bvh, node_idx_right, start+left_count, end, temp+left_count).execute(); });""" + body[j:]
+    p.write_text(data[:start] + body + data[end:], encoding="utf-8")
+    replace(p, """    uint32_t *temp = new uint32_t[total_size];
+    BVHBuildTask& task = *new(tbb::task::allocate_root())
+        BVHBuildTask(*this, 0u, mIndices, mIndices + total_size, temp);
+    tbb::task::spawn_root_and_wait(task);
+    delete[] temp;""",
+        """    std::vector<uint32_t> temp(total_size);
+    BVHBuildTask(*this, 0u, mIndices, mIndices + total_size, temp.data()).execute();""")
+    replace(p, "tbb::parallel_deterministic_reduce(range, 0, map, reduce)",
+        "tbb::parallel_deterministic_reduce(range, 0.0, map, reduce)")
+    p = root / "src/meshio.cpp"
+    replace(p, "struct obj_vertexHash : std::unary_function<obj_vertex, size_t> {",
+        "struct obj_vertexHash {")
+    # No deprecated -std flags, static CRT overrides or permissive compiler mode.
+    p = vendor / "CMakeLists.txt"
+    data = p.read_text(encoding="utf-8")
+    i = data.index("# Instant meshes source files")
+    data = data[i:]
+    data = data.replace("_pyinstantmeshes", "_instant_meshes")
+    data = data.replace("PRIVATE tbb_static", "PRIVATE TBB::tbb")
+    data = data.replace("DESTINATION pyinstantmeshes", "DESTINATION sindre_bind")
+    prefix = """# Imported core, native C++20, modern oneTBB.
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(TBB_TEST OFF CACHE BOOL "" FORCE)
+set(TBB_STRICT OFF CACHE BOOL "" FORCE)
+set(TBBMALLOC_BUILD OFF CACHE BOOL "" FORCE)
+set(TBBMALLOC_PROXY_BUILD OFF CACHE BOOL "" FORCE)
+set(TBB_INSTALL OFF CACHE BOOL "" FORCE)
+set(TBB_ENABLE_IPO OFF CACHE BOOL "" FORCE)
+set(TBB_DISABLE_HWLOC_AUTOMATIC_SEARCH ON CACHE BOOL "" FORCE)
+# Private static runtime: no external TBB wheel/DLL dependency.
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(external/oneTBB EXCLUDE_FROM_ALL)
+include_directories(
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/src
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/nanogui/ext/eigen
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/dset
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/pss
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/pcg32
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/rply
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/half
+)
+"""
+    # The source tree's native build is the only place the upgraded TBB is used;
+    # the separately built original wrapper is retained as a comparison baseline.
+    p.write_text(prefix + data + """
+target_compile_features(_instant_meshes PRIVATE cxx_std_20)
+if(MSVC)
+  target_compile_definitions(_instant_meshes PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+endif()
+install(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)
+""", encoding="utf-8")
 
 def patch_lkh(root):
     # Modern scikit-build-core rejects the old non-PEP-621 project.url key.
@@ -352,18 +438,7 @@ def main():
                 p = vendor / "src/bindings.cpp"
                 replace(p, "PYBIND11_MODULE(_pyinstantmeshes, m)", "PYBIND11_MODULE(_instant_meshes, m)")
                 patch_instant_memory(vendor)
-                p = vendor / "CMakeLists.txt"
-                replace(p, "set(CMAKE_CXX_STANDARD 11)", "set(CMAKE_CXX_STANDARD 17)")
-                replace(p, "-std=gnu++11", "-std=gnu++17")
-                replace(p, "-std=c++11", "-std=c++17")
-                replace(p, "add_subdirectory(external/instant-meshes/ext/tbb EXCLUDE_FROM_ALL)",
-                    "add_subdirectory(external/instant-meshes/ext/tbb EXCLUDE_FROM_ALL)\n"
-                    "set_property(TARGET tbb_static PROPERTY CXX_STANDARD 11)\n"
-                    "if(MSVC)\n  add_compile_definitions(_HAS_STD_BYTE=0)\n  target_compile_definitions(tbb_static PRIVATE _HAS_STD_BYTE=0)\nendif()")
-                replace(p, "pybind11_add_module(_pyinstantmeshes", "pybind11_add_module(_instant_meshes")
-                replace(p, "target_link_libraries(_pyinstantmeshes", "target_link_libraries(_instant_meshes")
-                replace(p, "set_target_properties(_pyinstantmeshes", "set_target_properties(_instant_meshes")
-                replace(p, "install(TARGETS _pyinstantmeshes DESTINATION pyinstantmeshes)", "install(TARGETS _instant_meshes DESTINATION sindre_bind)\ninstall(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)")
+                patch_instant_cxx20(vendor)
         if args.wheel_dir:
             wheel_dir = args.wheel_dir.resolve()
             wheel_dir.mkdir(parents=True, exist_ok=True)

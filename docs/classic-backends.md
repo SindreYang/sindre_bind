@@ -62,3 +62,7 @@ DenseCRF 仅新增 pybind11 适配器，核心不重写。接口使用 N×C unar
 ## 原生内存入口与联合构建
 
 Instant Meshes 的原始 batch_process 增加可选内存输入输出，保留原算法，不再经 OBJ 文件往返。默认 posy=4 使用纯四边形；显式 pure_quad=False 时保持原始四列编码（末索引重复代表不规则多边形的三角扇）。不自动修复零面积三角形，明确报错。旧 TBB 目标单独使用 C++11，主绑定使用 C++17；Windows 关闭 std::byte 冲突。DenseCRF 修复 Eigen Array 命名冲突。CI 同时构建四个算法，验证不依赖独立的上游 Python 包。完整源码尚未全部纳入 Git，下一步仍需验证完整离线 sdist。
+
+## 统一 C++20（覆盖前述旧标准例外）
+
+主库及所有纳入的 C++ 编译单元强制 C++20，C 语言核心继续按 C 编译。Instant Meshes 使用固定 oneTBB v2022.1.0（45587e94dfb6dfe00220c5f520020a5bc745e92f），以 parallel_invoke/global_control 替代废弃 task/scheduler API；BVH 几何逻辑保留。移除旧 TBB、旧编译标准、permissive 和静态 CRT 强制覆盖。旧的独立上游 wheel 仅为比较基线，并非发行组件。oneTBB 静态构建需实际验证；尚未完成源码全量入库、编译、压力和性能验收。

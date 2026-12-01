@@ -14,7 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sindre_bind import crypto, gco
+from sindre_bind import crypto
+from sindre_bind.optimization import gco
 from sindre_bind.meshfix import MeshFix
 
 
