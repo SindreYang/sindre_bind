@@ -102,3 +102,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## ASan Debug 压力时限复核
 
 5ec89390 的专项 37 passed / 1 failed，DenseCRF、LKH、xatlas 的隔离压力均通过；Instant Meshes 基础测试通过，压力子进程到 600 秒总时限时仍在重复执行。最后一次完整调用在 18:23:29.009 完成，下一次调用在 18:23:29.010 开始，18:23:32.602 被总时限终止。因此不能将该日志断言为死锁。保留 100 顺序 + 40 线程池调用和异常网格用例，增加每次操作/线程池进展的 faulthandler watchdog（Release 60 秒，ASan Debug 120 秒）、每十次进展时间；ASan Debug 总时限 1800 秒，Release 600 秒保持不变。若独立操作阻塞，子进程打印栈并以非零状态退出，禁止仅延长时限掩盖卡死。Linux 正式 wheel 及 Ubuntu 22.04 实际安装已通过；Windows DLL 修复一并纳入此次 PR 更新。尚需最新构建、完整压力、性能和泄漏专项验收。
+
+## Windows 私有 oneTBB 导入库
+
+7d5ba44 的 Windows 构建报 LNK1104: cannot open file 'tbb12.lib'。核对固定上游 oneTBB include/oneapi/tbb/detail/_config.h，MSVC #pragma comment(lib, "tbb12.lib") 由 __TBB_NO_IMPLICIT_LINKAGE 控制。对 _instant_meshes 目标定义 __TBB_NO_IMPLICIT_LINKAGE=1，让已有 TBB::tbb 显式链接私有命名的导入库，保留原始断言、调度、动态运行库及 delvewheel 依赖检查。独立分支先用正式 Windows wheels 三版本验证，避免中止原 PR 的 ASan 压力测试。未直接入库第三方全源码；当前容器 GitHub DNS 失败且批量仓库读取超过接口调用限制。

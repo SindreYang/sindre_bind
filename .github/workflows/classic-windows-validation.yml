@@ -1,0 +1,33 @@
+name: Classic Windows private runtime validation
+on:
+  push:
+    branches: [fix/classic-private-tbb-linkage]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wheels:
+    name: Windows wheel CPython ${{ matrix.python }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['312','313','314']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/prepare-classics
+      - uses: pypa/cibuildwheel@v4.2.1
+        with:
+          output-dir: wheelhouse
+        env:
+          CIBW_BUILD: cp${{ matrix.python }}-win_amd64
+      - run: python scripts/check_classic_wheels.py wheelhouse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classic-windows-cp${{ matrix.python }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
