@@ -14,7 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sindre_bind import crypto, gco, meshfix
+from sindre_bind import crypto, meshfix
+from sindre_bind.optimization import gco
 
 
 def run_crypto(output_dir: Path) -> None:

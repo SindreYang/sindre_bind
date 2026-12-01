@@ -72,4 +72,4 @@ jobs:
           export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)"
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          python -m pytest tests/test_gco.py tests/test_meshfix.py -q
+          python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py -q

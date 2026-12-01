@@ -52,3 +52,9 @@ PyPI 可选配置：在 PyPI 项目中新建 GitHub Trusted Publisher，仓库�
 workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` 环境，按需设置审核人；
 添加仓库变量 `PYPI_PUBLISH_ENABLED=true`。无需在仓库储存 PyPI token。
 关闭该变量不会影响 GitHub Release。默认不自动创建版本标签，不会因 main 提交而上传 PyPI。
+
+## 优化算法
+
+所有原生优化后端放在 `src/optimization/<solver>/`，对应 Python 包为
+`sindre_bind.optimization.<solver>`。各自提供 CMake 构建选项、输入检查和回归测试。
+详见 [优化算法架构与候选](optimization.md)。

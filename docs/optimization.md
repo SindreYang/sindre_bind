@@ -1,0 +1,39 @@
+# Optimization / 优化算法
+
+研究用途原生算法统一放在 optimization 下，各求解器保持独立构建和加载。
+
+## 已实现
+
+- GCO: 二值/多标签、成对能量、alpha-expansion 与 alpha-beta swap。
+- GraphCut: 成对离散优化公共入口，当前仅有 gco 后端。
+- OptimizationResult: labels、原始目标能量、耗时；无法提供的指标返回 None。
+- 原有 sindre_bind.gco 兼容路径指向同一个 Python 包及原生扩展。
+
+## 候选（未接入，不作为已支持功能）
+
+| 求解器 | 能力 | 上游 |
+| --- | --- | --- |
+| TRW-S | 成对离散能量与下界 | https://pub.ista.ac.at/~vnk/software.html |
+| SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
+| QPBO | 非子模二值能量、部分标记 | https://pub.ista.ac.at/~vnk/software.html |
+| LSA-TR | 非子模二值能量近似优化 | https://vision.cs.uwaterloo.ca/code/ |
+| RegionPushRelabel | 大规模规则网格最大流 | https://vision.cs.uwaterloo.ca/code/ |
+| TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
+
+优先评估 TRW-S、SRMP、LSA-TR；QPBO 先比较现有 thinqpbo。
+成熟 Python 替代品已覆盖的算法不重复封装，除非能够证明独特功能或性能优势。
+研究用途不等于无限制再分发；保留版权与许可并确认上游源码的分发条件。
+
+## 接入门槛
+
+1. 固定上游版本、记录源码出处与原始许可证。
+2. 独立 CMake 选项及 NumPy 接口，避免强制依赖大型框架。
+3. 明确能量定义、标签约束、部分解、下界等语义，不伪造结果。
+4. 小图穷举对照、非法输入、极端容量、内存安全、真实数据与性能基准。
+5. Windows 和 Linux wheel / sdist 构建安装测试，Ubuntu 22.04 等目标系统 ABI 验证。
+6. 仅对数学问题兼容的后端共享接口；高阶因子等独立建模。
+
+## 后续独立修复
+
+现有 GCO 累积容量溢出、回调安全、MeshFix 解析及发布 ABI 问题仍需专项修复。
+目录迁移不改变底层算法，也不宣称这些问题已经解决。

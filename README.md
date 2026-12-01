@@ -21,10 +21,11 @@ python -m pytest tests -q
 ```
 
 安装包从源码构建，只携带当前 Python ABI 和平台的原生模块；不再携带预编译的跨平台二进制文件。
-三个模块独立按需导入：
+模块独立按需导入：
 
 ```python
-from sindre_bind import crypto, gco, meshfix
+from sindre_bind import crypto, meshfix, optimization
+from sindre_bind.optimization import gco
 ```
 
 ## 快速示例
@@ -69,7 +70,7 @@ with meshfix.Mesh(vertices, faces) as mesh:
 
 ```python
 import numpy as np
-from sindre_bind import gco
+from sindre_bind.optimization import gco
 
 edges = np.array([[0,1], [1,2], [2,3]])
 weights = np.array([3,10,1])
@@ -86,6 +87,20 @@ labels = gco.cut_general_graph(edges, weights, unary, smooth)
 边须满足 `0 <= 起点 < 终点 < 节点数`，权重非负；空边数组合法。
 平滑矩阵须对称、非负、对角为零。`expansion` 还要求适合 alpha-expansion 的代价条件；
 非度量代价可以选择 `swap`。算法失败会抛异常，不会自动更换算法。
+
+### 统一优化接口
+
+```python
+from sindre_bind.optimization import GraphCut
+
+result = GraphCut(unary, edges, weights, smooth).solve(method="gco")
+print(result.labels, result.energy, result.elapsed_time)
+```
+
+旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
+目前只实现 GCO；其他求解器不接受未实现的方法名，也不会自动回退。
+结果能量按原始输入计算；未提供的下界、迭代次数和收敛状态为 `None`。
+详见 [优化算法架构与候选](docs/optimization.md)。
 
 ## 加密
 
@@ -118,4 +133,4 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 
 详见 [开发与发布](docs/development.md) 和 [升级说明](docs/migration-1.1.md)。
 
-第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/gco/src/GCO_README.TXT`。
+第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。
