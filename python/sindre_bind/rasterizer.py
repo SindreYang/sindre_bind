@@ -129,3 +129,130 @@ def render_texture(result,uv_faces,uv,texture,*,background=0):
         dx=(x-x0)[:,None]; dy=(y-y0)[:,None]
         flat[take]=(1-dy)*((1-dx)*texture[y0,x0]+dx*texture[y0,x1])+dy*((1-dx)*texture[y1,x0]+dx*texture[y1,x1])
     return out
+
+def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_bytes):
+    """验证反投影输入，调用原生连续属性累积器。"""
+    ids=np.asarray(result.face_id)
+    bary=np.asarray(result.barycentric)
+    image=np.asarray(image)
+    if ids.ndim!=2 or ids.dtype.kind not in "iu":
+        raise ValueError("face_id must be a 2D integer array")
+    if ids.size and (int(ids.min())<-1 or int(ids.max())>np.iinfo(np.int32).max):
+        raise ValueError("raster face index out of range")
+    if bary.dtype.kind not in "fiu" or image.dtype.kind not in "fiu":
+        raise TypeError("barycentric and image must be real numeric")
+    scalar=image.ndim==2
+    if scalar:
+        image=image[...,None]
+    if confidence is None:
+        confidence=np.ones(ids.shape,dtype=np.float32)
+    else:
+        confidence=np.asarray(confidence)
+        if confidence.dtype.kind not in "fiub":
+            raise TypeError("confidence must be real numeric")
+    if not isinstance(vertex_count,(int,np.integer)) or vertex_count<0:
+        raise ValueError("vertex_count must be a nonnegative integer")
+    if not isinstance(max_output_bytes,(int,np.integer)) or max_output_bytes<=0:
+        raise ValueError("max_output_bytes must be positive")
+    a,w=_rasterizer.accumulate_pixels(
+        np.require(ids,dtype=np.int32,requirements=["C","A"]),
+        np.require(bary,dtype=np.float32,requirements=["C","A"]),
+        faces,np.require(image,dtype=np.float32,requirements=["C","A"]),
+        np.require(confidence,dtype=np.float32,requirements=["C","A"]),
+        int(vertex_count),int(max_output_bytes))
+    return a,w,scalar
+
+def _normalize_projection(sums, weights, scalar):
+    """对有观测的顶点执行归一化；未观测顶点保持零。"""
+    # Divide in place without allocating a second (N,C) array.
+    np.divide(sums,weights[:,None],out=sums,where=weights[:,None]>0)
+    return (sums[:,0] if scalar else sums),weights
+
+def project_to_mesh(result, faces, image, vertex_count, *, confidence=None,
+                    max_output_bytes=1073741824):
+    """将二维连续属性反投影到原始网格顶点。
+
+    Args:
+        result: rasterize 返回的面索引与重心坐标。
+        faces: 原始三角面索引，形状 (M,3)。
+        image: 标量图 (H,W) 或连续特征图 (H,W,C)。
+        vertex_count: 原始顶点数，包含未被观测的顶点。
+        confidence: 可选非负像素权重 (H,W)，零表示忽略。
+        max_output_bytes: 单视图顶点累积数组的最大字节数。
+
+    Returns:
+        (attributes, weights)，连续属性为 float64；权重为零表示未观测。
+
+    Raises:
+        ValueError: 形状、索引、权重或资源预算非法。
+
+    Note:
+        不对离散标签插值。调用期间不得修改输入缓冲区。
+    """
+    a,w,scalar=_accumulate_view(result,_faces(faces),image,vertex_count,
+                               confidence,max_output_bytes)
+    return _normalize_projection(a,w,scalar)
+
+def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824):
+    """按像素置信度和重心权重融合多个视图，逐视图处理。
+
+    Args:
+        views: 可迭代的 (result,image,confidence) 三元组；confidence 可为 None。
+        faces: 与全部视图一致的原始三角面索引。
+        vertex_count: 原始顶点数。
+        max_output_bytes: 每组顶点累积数组的最大字节数。
+
+    Returns:
+        (attributes, weights)，权重为零的顶点保持零。融合时最多同时
+        保留两组顶点累积数组，不要求所有图像常驻内存。
+
+    Raises:
+        ValueError: 视图为空、通道不一致或输入非法。
+    """
+    f=_faces(faces)
+    total=None
+    weights=None
+    scalar=None
+    for result,image,confidence in views:
+        a,w,is_scalar=_accumulate_view(result,f,image,vertex_count,confidence,max_output_bytes)
+        if total is None:
+            total,weights,scalar=a,w,is_scalar
+        else:
+            if a.shape!=total.shape or is_scalar!=scalar:
+                raise ValueError("all views must have the same attribute shape")
+            total+=a
+            weights+=w
+            del a,w
+    if total is None:
+        raise ValueError("at least one view is required")
+    return _normalize_projection(total,weights,scalar)
+
+def render_multiview(vertices,faces,matrices,width,height,*,threads=0,max_pixels=16777216):
+    """依次生成不同相机的光栅化结果，不缓存所有视图。
+
+    Args:
+        vertices: 三维顶点 (N,3)。
+        faces: 原始三角面索引 (M,3)。
+        matrices: 可迭代的 (4,4) 模型视图投影矩阵，采用列向量约定。
+        width: 图像宽度。
+        height: 图像高度。
+        threads: CPU 线程数，0 为自动选择。
+        max_pixels: 每张图像的像素预算。
+
+    Yields:
+        RasterResult: 对应相机的可见面、重心坐标及深度。
+    """
+    v=np.asarray(vertices)
+    if v.ndim!=2 or v.shape[1]!=3 or v.dtype.kind not in "fiu":
+        raise ValueError("vertices must be real (N,3)")
+    v=np.asarray(v,dtype=np.float64)
+    if not np.isfinite(v).all():
+        raise ValueError("vertices must be finite")
+    homogeneous=np.ones((len(v),4),dtype=np.float64)
+    homogeneous[:,:3]=v
+    f=_faces(faces)
+    for matrix in matrices:
+        m=np.asarray(matrix)
+        if m.shape!=(4,4) or m.dtype.kind not in "fiu" or not np.isfinite(m).all():
+            raise ValueError("each camera matrix must be finite real (4,4)")
+        yield rasterize(homogeneous@m.T,f,width,height,threads=threads,max_pixels=max_pixels)
