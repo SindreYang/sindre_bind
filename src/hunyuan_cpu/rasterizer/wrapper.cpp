@@ -242,7 +242,90 @@ static py::tuple rasterize(const F64& clip,const I64& faces,int width,int height
     }
     return py::make_tuple(face,bary,depth);
 }
+// 将二维连续属性按原始三角面重心坐标反投影，输出未归一化的顶点累积值。
+// 直接遍历像素与三个顶点，不构建 (H*W,3,C) 临时数组。
+using I32 = py::array_t<int32_t, py::array::c_style>;
+using F32 = py::array_t<float, py::array::c_style>;
+static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64& faces,
+                                   const F32& image,const F32& confidence,
+                                   py::ssize_t vertex_count,size_t max_output_bytes) {
+    if(face_id.ndim()!=2 || bary.ndim()!=3 || bary.shape(0)!=face_id.shape(0) ||
+       bary.shape(1)!=face_id.shape(1) || bary.shape(2)!=3)
+        throw py::value_error("invalid raster result shape");
+    if(faces.ndim()!=2 || faces.shape(1)!=3 || vertex_count<0)
+        throw py::value_error("invalid faces or vertex count");
+    if(image.ndim()!=3 || image.shape(0)!=face_id.shape(0) ||
+       image.shape(1)!=face_id.shape(1) || image.shape(2)<=0)
+        throw py::value_error("image must have shape (H,W,C)");
+    if(confidence.ndim()!=2 || confidence.shape(0)!=face_id.shape(0) ||
+       confidence.shape(1)!=face_id.shape(1))
+        throw py::value_error("confidence must have shape (H,W)");
+    if(reinterpret_cast<std::uintptr_t>(face_id.data())%alignof(int32_t) ||
+       reinterpret_cast<std::uintptr_t>(bary.data())%alignof(float) ||
+       reinterpret_cast<std::uintptr_t>(faces.data())%alignof(int64_t) ||
+       reinterpret_cast<std::uintptr_t>(image.data())%alignof(float) ||
+       reinterpret_cast<std::uintptr_t>(confidence.data())%alignof(float))
+        throw py::value_error("unaligned native input");
+    const size_t n=static_cast<size_t>(vertex_count), c=static_cast<size_t>(image.shape(2));
+    const size_t limit=std::min(max_output_bytes,static_cast<size_t>(std::numeric_limits<py::ssize_t>::max()));
+    if(c>=limit/sizeof(double) || n>limit/sizeof(double)/(c+1))
+        throw py::value_error("vertex accumulation exceeds byte budget");
+    const auto* ids=face_id.data(); const auto* b=bary.data(); const auto* f=faces.data();
+    const auto* values=image.data(); const auto* conf=confidence.data();
+    const size_t pixels=static_cast<size_t>(face_id.size());
+    const size_t nf=static_cast<size_t>(faces.shape(0));
+    py::array_t<double> sums({vertex_count,image.shape(2)});
+    py::array_t<double> weights(vertex_count);
+    auto* s=sums.mutable_data(); auto* w=weights.mutable_data();
+    {
+        // 输入只读；调用者不得同时修改其底层缓冲区。
+        py::gil_scoped_release release;
+        for(size_t i=0;i<nf*3;++i)
+            if(f[i]<0 || static_cast<uint64_t>(f[i])>=n)
+                throw std::invalid_argument("face vertex index out of range");
+        std::fill_n(s,n*c,0.0);
+        std::fill_n(w,n,0.0);
+        for(size_t p=0;p<pixels;++p) {
+            const int32_t face=ids[p];
+            if(face==-1) continue;
+            if(face<0 || static_cast<size_t>(face)>=nf)
+                throw std::invalid_argument("raster face index out of range");
+            const double certainty=conf[p];
+            if(!std::isfinite(certainty) || certainty<0)
+                throw std::invalid_argument("foreground confidence must be finite and nonnegative");
+            if(certainty==0) continue;
+            double total=0;
+            for(size_t k=0;k<3;++k) {
+                const double weight=b[p*3+k];
+                if(!std::isfinite(weight) || weight<0 || weight>1)
+                    throw std::invalid_argument("invalid barycentric weight");
+                total+=weight;
+            }
+            if(std::abs(total-1.0)>1e-5)
+                throw std::invalid_argument("barycentric weights must sum to one");
+            const auto* src=values+p*c;
+            for(size_t j=0;j<c;++j)
+                if(!std::isfinite(src[j])) throw std::invalid_argument("foreground attributes must be finite");
+            for(size_t k=0;k<3;++k) {
+                const double weight=certainty*b[p*3+k]/total;
+                if(weight==0) continue;
+                const auto raw=f[static_cast<size_t>(face)*3+k];
+                if(raw<0 || static_cast<uint64_t>(raw)>=n)
+                    throw std::invalid_argument("face vertex index out of range");
+                const size_t vertex=static_cast<size_t>(raw);
+                w[vertex]+=weight;
+                auto* dst=s+vertex*c;
+                for(size_t j=0;j<c;++j) dst[j]+=weight*src[j];
+            }
+        }
+    }
+    return py::make_tuple(sums,weights);
+}
 PYBIND11_MODULE(_rasterizer,m) {
+    m.def("accumulate_pixels",&accumulate_pixels,py::arg("face_id").noconvert(),
+        py::arg("barycentric").noconvert(),py::arg("faces").noconvert(),
+        py::arg("image").noconvert(),py::arg("confidence").noconvert(),
+        py::arg("vertex_count"),py::arg("max_output_bytes")=1073741824);
     m.def("rasterize",&rasterize,py::arg("clip_vertices"),py::arg("faces").noconvert(),
         py::arg("width"),py::arg("height"),py::arg("threads")=0,py::arg("max_pixels")=16777216);
 }
