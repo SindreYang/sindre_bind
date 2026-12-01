@@ -31,6 +31,13 @@ def run(case,size,threads,repeats):
         a=np.zeros((len(v),16),np.float32); a[::100]=1
         known=np.zeros(len(v),bool); known[::100]=True
         call=lambda:m.inpaint_vertex_attributes(v,f,a,known)
+    elif case in ("backproject","backproject_highdim"):
+        from sindre_bind import rasterizer as m
+        v,f=grid(224,True)
+        result=m.rasterize(v,f,size,size,threads=threads)
+        channels=256 if case=="backproject_highdim" else 16
+        image=np.ones((size,size,channels),np.float32)
+        call=lambda:m.project_to_mesh(result,f,image,len(v))
     else:
         from sindre_bind import rasterizer as m
         v,f=grid(224,True)
@@ -40,6 +47,9 @@ def run(case,size,threads,repeats):
         t=time.perf_counter(); out=call(); times.append(time.perf_counter()-t)
         if case=="pymcubes": assert len(out[1])>0
         elif case=="inpaint": assert np.all(out[1]>0)
+        elif case.startswith("backproject"):
+            assert out[1].sum()>0
+            np.testing.assert_allclose(out[0][out[1]>0],1)
         else: assert out.mask.any()
         del out
     try:
@@ -51,7 +61,7 @@ def run(case,size,threads,repeats):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--case",choices=["pymcubes","inpaint","rasterizer"])
+    p.add_argument("--case",choices=["pymcubes","inpaint","rasterizer","backproject","backproject_highdim"])
     p.add_argument("--size",type=int)
     p.add_argument("--threads",type=int,default=1)
     p.add_argument("--repeats",type=int,default=3)
@@ -62,6 +72,8 @@ def main():
         return
     cases=[("pymcubes",128,1),("pymcubes",256,1),("inpaint",100000,1),("inpaint",1000000,1)]
     cases.extend(("rasterizer",s,t) for s in (512,1024,2048) for t in (1,4))
+    cases.extend(("backproject",s,1) for s in (512,1024,2048))
+    cases.append(("backproject_highdim",256,1))
     results=[]
     for c,s,t in cases:
         raw=subprocess.check_output([sys.executable,__file__,"--case",c,"--size",str(s),"--threads",str(t),"--repeats",str(args.repeats)],text=True)
