@@ -135,7 +135,8 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 ## CI/CD
 
 - 推送 `main`、Pull Request、手动运行：构建 Windows 和 manylinux 的 CPython 3.12–3.14 wheels，安装后运行回归测试。
-- Linux 额外运行 AddressSanitizer / UndefinedBehaviorSanitizer 检查。
+- Linux 开发与质量检查使用 Clang 18（Release、ASan/UBSan、clang-tidy），正式 wheel 使用 GCC；Windows 正式 wheel 使用 MSVC，并增加 clang-cl 编译验证。
+- Linux wheel 固定 manylinux_2_28，并在 Ubuntu 22.04 实际安装测试；发布须通过该检查。
 - 源码包单独重新安装、测试，防止发布的 sdist 缺少源码。
 - 推送与版本一致的 `v*` 标签：构建测试通过后创建 GitHub Release，附带 wheels 和 sdist。
 - PyPI 发布默认关闭。配置 Trusted Publisher、`pypi` 环境及仓库变量 `PYPI_PUBLISH_ENABLED=true` 后启用。

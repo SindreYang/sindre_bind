@@ -47,3 +47,7 @@ test-command = "python -m pytest {project}/tests -q --timeout=120"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
+environment = { CC = "gcc", CXX = "g++", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU" }
+
+[tool.cibuildwheel.windows]
+environment = { CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC" }

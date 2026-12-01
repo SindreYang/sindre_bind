@@ -243,7 +243,7 @@ MRFEnergy<T>::MRFEnergy(GlobalSize Kglobal, ErrorFunction errorFn)
 }
 
 template <class T>
-MRFEnergy<T>::~MRFEnergy<T>()
+MRFEnergy<T>::~MRFEnergy()
 {
     while (m_mallocBlockFirst) {
         MallocBlock* next = m_mallocBlockFirst->m_next;

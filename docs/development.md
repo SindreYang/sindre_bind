@@ -4,7 +4,21 @@
 
 所有原生模块统一要求 C++20，CMake 不允许降级为旧标准。推荐 GCC 11+、Clang 14+、MSVC 2022；仅使用实际受支持的 C++20 特性，不额外引入 Boost。Linux wheel 固定 manylinux_2_28 构建基线，保持 Ubuntu 22.04 等系统的兼容目标。
 
-Linux：`bash scripts/build.sh`；Windows：`scripts\build.bat`。
+工具链固定策略（本地 CMake 仍允许选择编译器）：
+
+| 用途 | 工具链 |
+| --- | --- |
+| Linux 本地开发 / CI | Clang 18 + libstdc++ |
+| Linux wheel 发布 | GCC + libstdc++，manylinux_2_28 |
+| Windows wheel 发布 | MSVC，Visual Studio 2022 |
+| Windows 补充编译 | clang-cl，Visual Studio ClangCL |
+| 原生安全检查 | Clang 18 ASan / UBSan |
+| 静态分析 | clang-tidy 18，维护的 wrapper.cpp |
+| Linux 运行兼容性 | Ubuntu 22.04 实际安装 wheel 并运行测试 |
+
+Linux：`bash scripts/build.sh` 默认选择 clang-18/clang++-18（允许通过 CC/CXX 覆盖）；Windows：`scripts\build.bat`。
+CI 和 wheel 发布通过 SINDRE_EXPECT_COMPILER 校验 C/C++ 编译器类型，正式发布禁止自动换用其他编译器。
+Windows 3.12–3.14 wheel 按 ABI 拆分任务，避免单任务编译时间过长。Ubuntu 22.04 wheel 安装测试是发布门槛。
 也可以使用当前虚拟环境运行 `python -m pip install '.[test]'` 和 `python -m pytest tests -q`。
 
 构建 wheel / sdist：
@@ -35,10 +49,10 @@ pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 原生内存检查：
 
 ```bash
-pip install '.[test]' -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
-LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)" \
+CC=clang-18 CXX=clang++-18 pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON -Ccmake.build-type=Debug
+LD_PRELOAD="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so):$(g++ -print-file-name=libstdc++.so)" \
 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
-python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py -q
+python -m pytest tests -vv -s
 ```
 
 泄漏检测关闭是为了避免 Python/第三方解释器的进程退出缓存干扰；越界、释放后访问和未定义行为仍导致失败。
