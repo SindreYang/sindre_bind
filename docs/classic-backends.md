@@ -82,3 +82,7 @@ oneTBB 上游不支持静态构建，改为动态运行库随 wheel 安装（Lin
 ## Debug 崩溃诊断与 Windows 数学常量
 
 Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 double 常量语义。BVH 原先写入固定栈后才断言，现于每次写入前检查边界，超过容量抛出异常；并未禁用其他断言。批处理层级对象补 RAII 析构，复用原始 free() 清理邻接数组。上一轮 Debug sanitizer 构建成功，但 test_remesh 中 SIGABRT，具体断言未输出；本轮 CI 使用 pytest -s -vv 与失败后 GDB 原生线程回溯，不宣称已定位或修复该 SIGABRT。Linux Release 上一轮 30 功能 + 4 压力通过，完整 sdist 34 通过；Windows 与全库 sanitizer 仍需重验。BVH 超深时返回明确错误而非隐式修改网格。
+
+## oneTBB ASan 上游修复
+
+上一轮 17a2fa24 的专项 CI 46707608313：六组 Linux/Windows Python 3.12–3.14 联合构建、Clang 18 C++20、完整源码归档全部通过（8/9），唯一失败为 Debug ASan/UBSan。GDB 证实 SIGABRT 位于 oneTBB 2022.1.0 的 governor.cpp get_stack_attributes，断言 &stack_limit > stack_limit；ASan fake stack 地址不能与 pthread 实际栈地址这样比较。升级至上游正式 v2023.2.0（41158a44ab3fb7ac5df7f99ef82626c87607447f），其 governor.cpp 已包含 GCC/Clang ASan 检测并为 ASan 使用上游栈地址回退逻辑。保持所有 sanitizer 和断言开启。关闭不需要的 TCM、示例、malloc proxy，仍随 wheel 打包动态 oneTBB。新版依赖的全平台兼容性、sanitizer 和性能需要重新验证，不能沿用旧版本的通过结论。源码归档重建已经通过但仓库 vendoring 仍未完成。

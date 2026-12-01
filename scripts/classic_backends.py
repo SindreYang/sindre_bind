@@ -244,7 +244,7 @@ def patch_instant_cxx20(vendor, scratch):
     if tbb_checkout.exists():
         raise FileExistsError(f"Use a fresh scratch checkout: {tbb_checkout}")
     run("git", "clone", "--no-checkout", "https://github.com/uxlfoundation/oneTBB.git", str(tbb_checkout))
-    run("git", "checkout", "--detach", "45587e94dfb6dfe00220c5f520020a5bc745e92f", cwd=tbb_checkout)
+    run("git", "checkout", "--detach", "41158a44ab3fb7ac5df7f99ef82626c87607447f", cwd=tbb_checkout)
     shutil.copytree(tbb_checkout, tbb, ignore=shutil.ignore_patterns(".git"))
     # Avoid stale duplicate legacy TBB headers in the native include path.
     shutil.rmtree(root / "ext/tbb")
@@ -394,6 +394,8 @@ def patch_instant_cxx20(vendor, scratch):
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(TBB_TEST OFF CACHE BOOL "" FORCE)
+set(TCM_BUILD OFF CACHE BOOL "" FORCE)
+set(TBB_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(TBB_STRICT OFF CACHE BOOL "" FORCE)
 set(TBBMALLOC_BUILD OFF CACHE BOOL "" FORCE)
 set(TBBMALLOC_PROXY_BUILD OFF CACHE BOOL "" FORCE)
