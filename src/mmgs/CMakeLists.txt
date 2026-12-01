@@ -22,10 +22,10 @@ file(COPY "${sindre_mmg_SOURCE_DIR}/" DESTINATION "${mmg_src}" PATTERN ".git" EX
 set(libfile "${mmg_src}/src/mmgs/libmmgs.c")
 file(READ "${libfile}" mmg_impl)
 # Fail if the pinned source no longer matches the expected integration patch.
-string(REGEX MATCHALL "signal[(]SIG[A-Z]+,MMG5_excfun[)];" original_hooks "${mmg_impl}")
+string(REGEX MATCHALL "signal[(]SIG[A-Z]+,MMG5_excfun[)]" original_hooks "${mmg_impl}")
 list(LENGTH original_hooks hook_count)
 if(NOT hook_count EQUAL 12)
-  message(FATAL_ERROR "Unexpected MMGS signal hook count")
+  message(FATAL_ERROR "Unexpected MMGS signal hook count: ${hook_count}")
 endif()
 foreach(sig SIGABRT SIGFPE SIGILL SIGSEGV SIGTERM SIGINT)
   string(REPLACE "signal(${sig},MMG5_excfun);" "/* signal ownership stays with host */" mmg_impl "${mmg_impl}")
