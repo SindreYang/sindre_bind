@@ -14,3 +14,18 @@ The port retains signed-area barycentric coverage and perspective correction. Re
 Hunyuan source and modifications retain the upstream LICENSE and NOTICE, and are research-only candidates in this draft. Its terms include territorial restrictions and a restriction on using the works or results to improve other AI models. Do not publish general-purpose wheels or use for other AI model improvement without resolving applicable license requirements; an independently licensed backend may be needed. PyMCubes is independent.
 ## Acceptance
 Require correctness/reference comparisons, subprocess malformed-input cases, Clang ASan/UBSan, Windows/Linux wheel checks and measured wall time / peak memory. Benchmarks include 128^3 and 256^3 volumes, 100k/1M vertex propagation, 512/1024/2048 raster images, and single/multithread comparison. No speedup claims before measurements.
+
+## First measured baseline (PR #8, f3e56a29770fe0bc95a84a7835fda5631401e62f)
+Source: https://github.com/SindreYang/sindre_bind/actions/runs/46708839515
+Linux Clang Release 34/34 tests, ASan/UBSan 34/34. Synthetic inputs, median of three runs, process peak RSS includes Python and input allocation.
+| Case | Median ms | Peak RSS MiB |
+| --- | ---: | ---: |
+| MC 128³ | 30.32 | 65.38 |
+| MC 256³ | 267.82 | 289.37 |
+| Inpaint ~100k vertices, 16 channels | 100.36 | 65.47 |
+| Inpaint 1M vertices, 16 channels | 1264.51 | 364.44 |
+| Raster 512², 1/4 threads | 18.71 / 16.75 | 60.77 / 61.22 |
+| Raster 1024², 1/4 threads | 30.86 / 22.39 | 79.90 / 80.23 |
+| Raster 2048², 1/4 threads | 80.60 / 49.41 | 151.94 / 152.08 |
+
+Windows first attempt failed before compilation due to unquoted pip config settings in PowerShell; fixed in a7ca280aa7d08904462f9302dc86a9bc54ab305b, rerun required. These numbers are baseline measurements, not proof of superiority. Merge gate: no known correctness/memory-safety failures; all selected native and wheel jobs green on final head; repeat representative large-scale tests and compare with original upstream on comparable inputs and environment. Document regressions, resource limits, remaining functional constraints and licensing before release. Do not bypass failing tests.
