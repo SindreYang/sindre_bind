@@ -256,3 +256,80 @@ def render_multiview(vertices,faces,matrices,width,height,*,threads=0,max_pixels
         if m.shape!=(4,4) or m.dtype.kind not in "fiu" or not np.isfinite(m).all():
             raise ValueError("each camera matrix must be finite real (4,4)")
         yield rasterize(homogeneous@m.T,f,width,height,threads=threads,max_pixels=max_pixels)
+
+def bake_attributes(uv, uv_faces, faces, attributes, width, height, *,
+                    background=0, threads=0, max_pixels=16777216,
+                    max_output_bytes=1073741824):
+    """将网格顶点连续属性烘焙到 UV 图像。
+
+    Args:
+        uv: 独立 UV 坐标 (T,2)，范围 [0,1]。
+        uv_faces: 每个三角面的 UV 索引 (M,3)。
+        faces: 对应的原始几何三角面索引 (M,3)。
+        attributes: 顶点标量或连续多通道属性。
+        width: 图像宽度。
+        height: 图像高度。
+        background: 未覆盖像素值。
+        threads: 光栅化线程数，0 为自动。
+        max_pixels: 图像像素预算。
+        max_output_bytes: 烘焙输出字节预算。
+
+    Returns:
+        (image, mask)，图像第 0 行对应 UV v=1。
+        重叠 UV 岛由较小的原始面索引确定；未覆盖处不自动补洞。
+    """
+    uv=np.asarray(uv)
+    if uv.ndim!=2 or uv.shape[1]!=2 or uv.dtype.kind not in "fiu":
+        raise ValueError("uv must be real (T,2)")
+    if not np.isfinite(uv).all() or ((uv<0)|(uv>1)).any():
+        raise ValueError("uv must be finite and in [0,1]")
+    f=_faces(faces)
+    uf=_faces(uv_faces)
+    if uf.shape!=f.shape:
+        raise ValueError("uv_faces and faces must have identical shapes")
+    clip=np.ones((len(uv),4),dtype=np.float64)
+    clip[:,0]=2*uv[:,0].astype(np.float64)-1
+    clip[:,1]=1-2*uv[:,1].astype(np.float64)
+    clip[:,2]=0
+    result=rasterize(clip,uf,width,height,threads=threads,max_pixels=max_pixels)
+    image=interpolate(result,f,attributes,background=background,
+                      max_output_bytes=max_output_bytes)
+    return image,result.mask
+
+
+def bake_texture(uv, uv_faces, faces, colors, width, height, **kwargs):
+    """烘焙顶点颜色，返回纹理图和覆盖掩码。
+
+    Args:
+        uv: UV 坐标 (T,2)。
+        uv_faces: UV 三角面索引。
+        faces: 几何三角面索引。
+        colors: 顶点 RGB、RGBA 或其他连续颜色通道。
+        width: 纹理宽度。
+        height: 纹理高度。
+        **kwargs: 传递给 bake_attributes 的可选参数。
+
+    Returns:
+        纹理图与覆盖掩码。
+    """
+    return bake_attributes(uv,uv_faces,faces,colors,width,height,**kwargs)
+
+
+def rasterize_batch(clip_vertices, faces, width, height, *, threads=0,
+                    max_pixels=16777216):
+    """逐个处理一批同拓扑齐次坐标网格，不缓存全部输出。
+
+    Args:
+        clip_vertices: (B,N,4) 数组或逐网格可迭代对象。
+        faces: 共用原始三角面索引。
+        width: 图像宽度。
+        height: 图像高度。
+        threads: CPU 线程数。
+        max_pixels: 单张图像像素预算。
+
+    Yields:
+        RasterResult: 每组坐标的光栅化结果。
+    """
+    f=_faces(faces)
+    for v in clip_vertices:
+        yield rasterize(v,f,width,height,threads=threads,max_pixels=max_pixels)
