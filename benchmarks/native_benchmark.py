@@ -10,27 +10,12 @@ from time import perf_counter
 
 import numpy as np
 
-METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'region_push_relabel', 'touch_expand', 'meshfix')
+METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'region_push_relabel', 'touch_expand')
 
 
 def case(method, size, repeats):
     rng = np.random.default_rng(20261202)
-    if method == 'meshfix':
-        from sindre_bind import meshfix
-        side = max(2, int(np.sqrt(size)))
-        y, x = np.indices((side, side))
-        v = np.column_stack((x.ravel(), y.ravel(), np.zeros(side*side))).astype(float)
-        a = (y[:-1,:-1]*side+x[:-1,:-1]).ravel()
-        faces = np.concatenate((np.column_stack((a,a+1,a+side+1)), np.column_stack((a,a+side+1,a+side))))
-        def solve():
-            with meshfix.Mesh(v, faces) as mesh:
-                return mesh.to_numpy()
-        def verify(result):
-            assert len(result[0]) == len(v) and len(result[1]) == len(faces)
-            assert np.isfinite(result[0]).all()
-            return {'vertices':len(v),'faces':len(faces)}
-        count=len(v)
-    elif method in ('region_push_relabel','touch_expand'):
+    if method in ('region_push_relabel','touch_expand'):
         from sindre_bind import optimization
         side = max(2, int(size**(1/3)))
         shape=(side,side,side)

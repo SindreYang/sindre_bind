@@ -35,8 +35,9 @@
 #include <iostream>
 #include <fstream>
 #include <memory>
-#include <vector>
 #include <cmath>
+#include <limits>
+#include <vector>
 
 namespace T_MESH
 {
@@ -178,7 +179,8 @@ int Basic_TMesh::load(const char *fname, const bool doupdate)
  size_t as;
  int err = IO_UNKNOWN;
 
- if ((fp = fopen(fname,"r")) == NULL) return IO_CANTOPEN;
+ if (!fname || !*fname || strlen(fname) >= 4091) return IO_FORMAT;
+ if ((fp = fopen(fname,"rb")) == NULL) return IO_CANTOPEN;
  as = fread(header, 1, 256, fp);
  fclose(fp);
 
@@ -304,6 +306,9 @@ Triangle * Basic_TMesh::CreateTriangleFromVertices(ExtVertex *vari1, ExtVertex *
 
 Triangle * Basic_TMesh::CreateIndexedTriangle(ExtVertex **var, int i1, int i2, int i3)
 {
+ const int nv = V.numels();
+ if (!var || i1 < 0 || i2 < 0 || i3 < 0 || i1 >= nv || i2 >= nv || i3 >= nv)
+  TMesh::error("Invalid face vertex index\n");
  return CreateTriangleFromVertices(var[i1], var[i2], var[i3]);
 }
 
@@ -340,14 +345,22 @@ void Basic_TMesh::coordBackApproximation()
 {
  Node *n;
  Vertex *v;
- char floatver[32];
- float x;
-
+ char floatver[128];
+ auto approximate = [&](const coord& value) -> float {
+  const double d = double(value);
+  if (!std::isfinite(d) || std::abs(d) > std::numeric_limits<float>::max())
+   TMesh::error("Coordinate outside finite float range during MeshFix cleanup\n");
+  const int written = snprintf(floatver, sizeof(floatver), "%f", static_cast<float>(d));
+  float result;
+  if (written < 0 || written >= int(sizeof(floatver)) || sscanf(floatver, "%f", &result) != 1 || !std::isfinite(result))
+   TMesh::error("Coordinate approximation failed during MeshFix cleanup\n");
+  return result;
+ };
  FOREACHVERTEX(v, n)
  {
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->x)); sscanf(floatver, "%f", &x); v->x = x;
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->y)); sscanf(floatver, "%f", &x); v->y = x;
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->z)); sscanf(floatver, "%f", &x); v->z = x;
+  v->x = approximate(v->x);
+  v->y = approximate(v->y);
+  v->z = approximate(v->z);
  }
 }
 
@@ -430,14 +443,13 @@ int Basic_TMesh::loadOFF(const char *fname)
  skipCommentAndBlankLines(fp);
 
  for (i = 0; i<nv; i++)
-  if (fscanf(fp,"%f %f %f",&x,&y,&z) == 3 && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) V.appendTail(newVertex(x,y,z));
+  if (fscanf(fp,"%f %f %f",&x,&y,&z) == 3) V.appendTail(newVertex(x,y,z));
   else TMesh::error("\nloadOFF: Couldn't read coordinates for vertex # %d\n",i);
 
  std::vector<std::unique_ptr<ExtVertex>> owned;
  std::vector<ExtVertex*> var;
- owned.reserve(nv);
- var.reserve(nv);
- FOREACHVERTEX(v, n) { owned.push_back(std::make_unique<ExtVertex>(v)); var.push_back(owned.back().get()); }
+ owned.reserve(nv); var.reserve(nv);
+ FOREACHVERTEX(v, n) { owned.emplace_back(std::make_unique<ExtVertex>(v)); var.push_back(owned.back().get()); }
 
  skipCommentAndBlankLines(fp);
 
@@ -455,8 +467,9 @@ int Basic_TMesh::loadOFF(const char *fname)
     i2 = i3;
     if (j<i4)
     {
-     if (fscanf(fp,"%d",&i3) != 1 || i3<0 || i3>=nv) TMesh::error("\nloadOFF: Couldn't read indexes for face # %d\n",i);
-     else triangulate=1;
+     if (fscanf(fp,"%d",&i3) != 1) TMesh::error("\nloadOFF: Couldn't read indexes for face # %d\n",i);
+     if (i3 < 0 || i3 >= nv) TMesh::error("\nloadOFF: Invalid index at face %d!\n",i);
+     triangulate=1;
     }
    }
   }
@@ -589,11 +602,11 @@ int Basic_TMesh::loadVerTri(const char *fname)
  FILE *fpv, *fpt;
  int numvers, numtris, i, i1, i2, i3, a1, a2, a3;
  float x,y,z;
- char vername[256], triname[256];
+ char vername[4096], triname[4096];
  Node *n;
  Vertex *v;
 
- if (!sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) return IO_UNKNOWN;
+ if (!fname || strlen(fname) < 4 || strlen(fname) >= 4091 || !sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) return IO_UNKNOWN;
 
  strcpy(triname,fname);
  strcpy(vername,fname); vername[strlen(vername)-4]='\0';
@@ -649,7 +662,7 @@ int Basic_TMesh::saveIV(const char *fname)
 {
  FILE *fp;
  int i;
- char triname[256];
+ char triname[4096];
  Node *n;
  coord *ocds;
  Vertex *v;
@@ -697,7 +710,7 @@ int Basic_TMesh::saveVRML1(const char *fname, const int mode)
  FILE *fp;
  int i;
  unsigned int pkc;
- char triname[256];
+ char triname[4096];
  Node *n;
  Vertex *v;
  Triangle *t;
@@ -804,7 +817,7 @@ int Basic_TMesh::saveOFF(const char *fname)
 {
  FILE *fp;
  int i;
- char triname[256];
+ char triname[4096];
  Node *n;
  coord *ocds;
  Vertex *v;
@@ -846,11 +859,11 @@ int Basic_TMesh::saveVerTri(const char *fname)
 #ifdef SAVE_INFO
  TMesh::warning("saveVerTri: Assuming that the vertex info field is allocated!\n");
  FILE *fpj;
- char jkkname[256];
+ char jkkname[4096];
 #endif
  FILE *fpv, *fpt;
  int i, i1, i2, i3, a1, a2, a3;
- char vername[256], triname[256];
+ char vername[4096], triname[4096];
  Node *n;
  Vertex *v;
  Triangle *t, *t1, *t2, *t3;
@@ -1305,7 +1318,7 @@ int Basic_TMesh::savePLY(const char *fname, bool ascii)
  FILE *fp;
  int i, ii[3];
  float fc[3];
- char triname[256];
+ char triname[4096];
  unsigned char ii0 = 3;
  Node *n;
  coord *ocds;
@@ -1370,12 +1383,14 @@ int Basic_TMesh::loadOBJ(const char *fname)
  bool face_section = 0;
  int i=0,i1,i2,i3,nv=0,triangulate=0;
  Vertex *v;
- ExtVertex **var=NULL;
+ std::vector<std::unique_ptr<ExtVertex>> owned;
+ std::vector<ExtVertex*> var;
 
  if ((fp = fopen(fname,"r")) == NULL) return IO_CANTOPEN;
+ std::unique_ptr<FILE, decltype(&fclose)> file(fp, &fclose);
 
  TMesh::begin_progress();
- while (fscanf(fp, "%2s", cmd) && cmd[0] != '\0')
+ while (fscanf(fp, "%2s", cmd) == 1 && cmd[0] != '\0')
  {
   if (!strcmp(cmd,"v"))
   {
@@ -1388,8 +1403,8 @@ int Basic_TMesh::loadOBJ(const char *fname)
    if (!face_section)
    {
     nv = V.numels();
-    var = (ExtVertex **)malloc(sizeof(ExtVertex *)*nv);
-    i=0; FOREACHVERTEX(v, n) var[i++] = new ExtVertex(v);
+    owned.reserve(nv); var.reserve(nv);
+    FOREACHVERTEX(v, n) { owned.emplace_back(std::make_unique<ExtVertex>(v)); var.push_back(owned.back().get()); }
     face_section = 1;
     i=0;
    }
@@ -1402,7 +1417,7 @@ int Basic_TMesh::loadOBJ(const char *fname)
     do
     {
      if (i1 == i2 || i2 == i3 || i3 == i1) TMesh::warning("\nloadOBJ: Coincident indexes at triangle %d! Skipping.\n",i);
-     else if (!CreateIndexedTriangle(var, i1-1, i2-1, i3-1)) TMesh::warning("\nloadOBJ: This shouldn't happen!!! Skipping triangle.\n");
+     else if (!CreateIndexedTriangle(var.data(), i1-1, i2-1, i3-1)) TMesh::warning("\nloadOBJ: This shouldn't happen!!! Skipping triangle.\n");
      i2 = i3;
      while ((c=fgetc(fp)) != EOF && isspace(c) && c != '\n' && c != '\r');
      if (c==EOF) TMesh::error("\nloadOBJ: Unexpected end of file!\n");
@@ -1410,7 +1425,8 @@ int Basic_TMesh::loadOBJ(const char *fname)
      {
       ungetc(c, fp);
       if (fscanf(fp,"%d",&i3) != 1) TMesh::error("\nloadOBJ: Couldn't read indexes for face # %d\n",i);
-      else triangulate=1;
+      if (i3 < 1 || i3 > nv) TMesh::error("\nloadOBJ: Invalid index at face %d!\n",i);
+      triangulate=1;
      }
     } while (c != '\n' && c != '\r');
    }
@@ -1423,7 +1439,8 @@ int Basic_TMesh::loadOBJ(const char *fname)
 
  TMesh::end_progress();
 
- closeLoadingSession(fp, i, var, (triangulate!=0));
+ owned.clear();
+ closeLoadingSession(file.release(), i, NULL, (triangulate!=0));
  TMesh::setFilename(fname);
 
  return 0;
@@ -1435,7 +1452,7 @@ int Basic_TMesh::saveOBJ(const char *fname)
 {
  FILE *fp;
  int i;
- char triname[256];
+ char triname[4096];
  Node *n;
  coord *ocds;
  Vertex *v;
@@ -1568,7 +1585,7 @@ int Basic_TMesh::loadSTL(const char *fname)
 int Basic_TMesh::saveSTL(const char *fname)
 {
 	FILE *fp;
-	char triname[256];
+	char triname[4096];
 	Node *n;
 	Triangle *t;
 	Point nor;

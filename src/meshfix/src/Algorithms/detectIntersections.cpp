@@ -137,6 +137,7 @@ namespace T_MESH
 
 int Basic_TMesh::selectIntersectingTriangles(UINT16 tris_per_cell, bool justproper)
 {
+ if (!T.numels()) return 0;
  Triangle *t;
  Vertex *v;
  Node *n;
@@ -382,8 +383,12 @@ bool Basic_TMesh::strongIntersectionRemoval(int max_iters)
  {
   for (n=1; n<iter_count; n++) growSelection();
   removeSelectedTriangles();
+  if (!T.numels()) return false;
   removeSmallestComponents();
-  TMesh::quiet = true; fillSmallBoundaries(E.numels(), false); TMesh::quiet = qstatus;
+  TMesh::quiet = true;
+  try { fillSmallBoundaries(E.numels(), false); }
+  catch (...) { TMesh::quiet = qstatus; throw; }
+  TMesh::quiet = qstatus;
   coordBackApproximation();
   remints_selectTrianglesInCubes(this);
  }

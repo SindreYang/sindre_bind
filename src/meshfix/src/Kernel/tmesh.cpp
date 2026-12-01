@@ -213,7 +213,8 @@ bool TMesh::isUsingFiltering()
 void TMesh::addMessageToLogFile(const char *msg)
 {
 	FILE *fp = fopen("tmesh.log", "a");
-	if (fp) { fputs(msg, fp); fclose(fp); }
+	fprintf(fp, msg);
+	fclose(fp);
 }
 
 // Get current date/time, format is YYYY-MM-DD.HH:mm:ss

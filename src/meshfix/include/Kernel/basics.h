@@ -36,7 +36,6 @@
 #include <time.h>
 #include <limits.h>
 #include <float.h>
-#include <cstdint>
 #include "coordinates.h"
 
 namespace T_MESH
@@ -118,9 +117,9 @@ typedef   signed short	INT16;
 #endif
 
 #ifdef IS64BITPLATFORM
-typedef std::intptr_t j_voidint;
+typedef long int j_voidint;
 #else
-typedef std::intptr_t j_voidint;
+typedef long	 j_voidint;
 #endif 
 
 #define UBYTE_MAX	255

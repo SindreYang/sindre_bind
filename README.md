@@ -47,28 +47,26 @@ python examples/quickstart.py
 
 ```python
 import numpy as np
-from sindre_bind import meshfix
+from sindre_bind.meshfix import MeshFix
 
 vertices = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]], dtype=float)
 faces = np.array([[0,2,1], [0,1,3], [1,2,3]], dtype=np.int64)
-v, f = meshfix.mesh_fix(vertices, faces)  # 小网格也执行修复
-meshfix.save_mesh(v, f, 'fixed.ply')
 
-with meshfix.Mesh(vertices, faces) as mesh:
-    mesh.fill_holes()
-    mesh.flip_normals()
-    v, f = mesh.to_numpy()
+mesh = MeshFix(vertices, faces)
+mesh.fill_holes()                        # 仅补洞
+v, f = mesh.to_numpy()
 ```
 
-- 数组须为非空 `(N, 3)` 顶点和 `(M, 3)` 整数面索引；切片和非连续数组可直接传入。
-- 坐标必须有限，索引必须有效，每个面须有三个不同的顶点索引。
-- 顶点 ID 是当前 `to_numpy()` 返回数组中的索引；修改拓扑后须重新查询。
-- `find_closest_between_components()` 仅在不同连通分量的边界间查找。
-- `join_vertices()` 通过桥接三角形连接边界，不是在中点添加一个孤立顶点。
-- `join_components=True` 时先连接，再删除小组件、补洞和清理；距离阈值必须非负且有限。
-- `clean()` 返回底层清理是否成功；一键修复清理失败会抛异常。
-- 保存支持 STL、OBJ、PLY、OFF、WRL、IV、EFF。扩展名决定格式；无扩展名时使用显式 `ext`。
-- 原生网格操作保留 GIL：底层 TMesh 有全局状态，不能在同一进程内并行调用。
+- `fill_holes(max_edges=0)`：填补边界孔洞；0 表示不限制边界边数。返回是否新增了面，不保证全部孔洞均已填好。
+- `remove_small_components(min_area=None)`：按面积阈值删除组件；默认只保留面数最大的组件。
+- `join_components(max_distance=0.5)`：仅连接不同组件的边界；采用精确的组件感知 KD-tree 搜索。
+- `clean()`：运行原生退化面和自相交清理，返回是否达到原生清理目标。
+- `repair()`：按显式参数组合操作；默认删除其他组件、补洞、清理。可通过关键字关闭任一步；清理失败抛异常。
+- `mesh_fix(vertices, faces, ...)`：保留原一键修复入口，内部委托给同一个类。
+- 构造与未执行操作的 `to_numpy()` 不改变输入拓扑；首次原生操作会建立 TMesh 所需的流形连接与一致朝向，可能复制非流形顶点、删除孤立点或调整面朝向。
+- 数组必须非空且形状为 (N, 3)/(M, 3)，坐标有限，面索引为有效整数且三角形索引互异。输入和导出数组彼此独立。
+- Python 不再管理网格 ID，也不再暴露文件读写和通用法向翻转接口。文件读写由调用方负责。
+- 原生操作保留 GIL：TMesh 使用进程全局状态，不能在同一进程内并行调用。
 
 ## 图割优化
 
@@ -102,7 +100,7 @@ print(result.labels, result.energy, result.elapsed_time)
 ```
 
 旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
-现支持 GCO、TRW-S、QPBO 与 LSA-TR；其他求解器不接受未实现的方法名，也不会自动回退。
+统一成对优化接口支持 GCO、TRW-S、QPBO、LSA-TR 与 SRMP；其他求解器不接受未实现的方法名，也不会自动回退。
 TRW-S 支持非度量和非对称成对代价，直接使用浮点代价并返回能量下界：
 
 ```python
@@ -145,6 +143,6 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 - 推送与版本一致的 `v*` 标签：构建测试通过后创建 GitHub Release，附带 wheels 和 sdist。
 - PyPI 发布默认关闭。配置 Trusted Publisher、`pypi` 环境及仓库变量 `PYPI_PUBLISH_ENABLED=true` 后启用。
 
-详见 [开发与发布](docs/development.md) 和 [升级说明](docs/migration-1.1.md)。
+详见 [开发与发布](docs/development.md) 、[升级说明](docs/migration-1.1.md) 和 [MeshFix 迁移](docs/migration-meshfix.md)。
 
 第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。

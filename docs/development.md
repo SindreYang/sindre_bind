@@ -46,7 +46,7 @@ pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 
 测试覆盖畸形加密数据、密钥与完整性校验、同文件和硬链接保护、写入失败后的目标保留，
 图割代价与穷举最优值对照、负索引、权重长度、空边、64 位数值和非连续数组，
-以及小网格补洞、法向翻转、真实组件连接、保存失败和资源释放。
+以及小网格补洞、组件连接、面积过滤、非流形输入、数组隔离和独立对象生命周期。
 
 原生内存检查：
 
@@ -79,4 +79,31 @@ workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` �
 
 ## 性能基准
 
-使用 `python benchmarks/native_benchmark.py --sizes 1000 10000 --repeats 3 --output benchmark.json`（Linux，须安装启用全部后端的版本）。每种算法/规模在独立子进程执行，记录预热后的中位耗时、最小/最大耗时、峰值进程 RSS 和正确性结果。CI 分别用 GCC/Clang 生成报告。不同 runner 的结果存在机器差异，不直接作为严格编译器速度比；需在同一机器同配置复测。当前是合成基线，不代表真实病例、最困难图或百万级压力验证。旧版本可使用 `--methods gco meshfix` 对照。不得以测试失败或不同目标函数的结果作为加速证据。
+使用 `python benchmarks/native_benchmark.py --sizes 1000 10000 --repeats 3 --output benchmark.json`（Linux，须安装启用全部后端的版本）。每种算法/规模在独立子进程执行，记录预热后的中位耗时、最小/最大耗时、峰值进程 RSS 和正确性结果。CI 分别用 GCC/Clang 生成报告。不同 runner 的结果存在机器差异，不直接作为严格编译器速度比；需在同一机器同配置复测。当前是合成基线，不代表真实病例、最困难图或百万级压力验证。旧版本可使用 `--methods gco` 对照。不得以测试失败或不同目标函数的结果作为加速证据。
+
+## MeshFix 稳定性专项
+
+常规测试自动在独立子进程中执行 1,000 次连续修复、4 线程/200 次调用、
+24 个固定随机种子（96 次异常网格操作）以及约 10 万面的补洞测试。
+段错误、超时、断言和非法输出均视为测试失败；原生算法通过正常 Python 异常报告
+不可修复网格是允许的。Linux 非 ASan 环境同时记录预热后的 RSS（仅粗略泄漏检测）。
+ASan/UBSan 使用同一批测试，但不根据 ASan 的分配器缓存判断 RSS。
+
+百万面专项在 Linux CPython 3.12 非 ASan CI 中执行，也可本地设置 MESHFIX_STRESS_MILLION=1 或直接运行下方命令。约 100 万面，只验证局部补洞及组件相关操作，不是百万面全量自交修复：
+
+```bash
+python -X faulthandler tests/meshfix_stress.py million
+```
+
+真实病例不提交到公共仓库。由调用方的 SindrePy 或其他读写工具将本地模型转换为
+包含 `vertices`、`faces` 的 NPZ，再分别以独立进程执行：
+
+```bash
+python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation fill
+python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation clean
+python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation join
+python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation repair
+```
+
+每次输出 `STRESS_RESULT` JSON，包含操作结果、耗时、面数及可用的 RSS。
+建议上层进程设置超时并保留原始网格；若子进程崩溃，不使用未完成的输出。

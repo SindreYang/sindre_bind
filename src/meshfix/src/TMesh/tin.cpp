@@ -412,9 +412,10 @@ Triangle *Basic_TMesh::CreateUnorientedTriangle(Edge *e1, Edge *e2, Edge *e3)
 
 Triangle *Basic_TMesh::EulerEdgeTriangle(Edge *e2, Edge *e3)
 {
+ if (!e2 || !e3 || e2 == e3) return NULL;
  Vertex *cv = e2->commonVertex(e3);
  Triangle *adj = (e2->t1 == NULL)?(e2->t2):(e2->t1);
- if (cv == NULL || !e2->isOnBoundary() || !e3->isOnBoundary()) return NULL;
+ if (!adj || cv == NULL || !e2->isOnBoundary() || !e3->isOnBoundary()) return NULL;
 
  Edge *e1 = CreateEdge(e2->oppositeVertex(cv), e3->oppositeVertex(cv));
  if (adj->nextEdge(e2)->hasVertex(cv)) return CreateTriangle(e1,e3,e2);
