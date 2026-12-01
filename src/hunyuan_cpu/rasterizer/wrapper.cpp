@@ -37,6 +37,9 @@ static std::vector<Triangle> prepare(const F64& clip,const I64& faces,int width,
     if(clip.ndim()!=2||clip.shape(1)!=4) throw py::value_error("clip_vertices must have shape (N,4)");
     if(faces.ndim()!=2||faces.shape(1)!=3) throw py::value_error("faces must have shape (M,3)");
     if(faces.shape(0)>std::numeric_limits<int32_t>::max()) throw std::overflow_error("too many faces");
+    if(reinterpret_cast<std::uintptr_t>(clip.data())%alignof(double) ||
+       reinterpret_cast<std::uintptr_t>(faces.data())%alignof(int64_t))
+        throw py::value_error("unaligned native input; use the public wrapper");
     std::vector<Vertex> vertices;
     vertices.reserve(static_cast<size_t>(clip.shape(0)));
     for(py::ssize_t i=0;i<clip.shape(0);++i) {
