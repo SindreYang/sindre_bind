@@ -44,10 +44,12 @@ py::tuple extract(py::array_t<T, py::array::c_style | py::array::forcecast> inpu
     }
     py::array_t<double> v({static_cast<py::ssize_t>(vertices.size()/3), py::ssize_t(3)});
     py::array_t<int64_t> f({static_cast<py::ssize_t>(faces.size()/3), py::ssize_t(3)});
+    auto* vp = v.mutable_data();
+    auto* fp = f.mutable_data();
     {
         py::gil_scoped_release release;
-        std::copy(vertices.begin(), vertices.end(), v.mutable_data());
-        std::copy(faces.begin(), faces.end(), f.mutable_data());
+        std::copy(vertices.begin(), vertices.end(), vp);
+        std::copy(faces.begin(), faces.end(), fp);
     }
     return py::make_tuple(v, f);
 }
