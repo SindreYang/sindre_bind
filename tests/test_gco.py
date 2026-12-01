@@ -143,3 +143,41 @@ def test_large_terminal_accumulation(algorithm):
 def test_cost_table_index_overflow():
     with pytest.raises(OverflowError):
         Native(100000,100000)
+
+
+@pytest.mark.parametrize('algorithm',['expansion','swap'])
+def test_callback_reentrant_mutation_is_rejected(algorithm):
+    import subprocess,sys
+    code = '''
+import numpy as np
+from sindre_bind.gco.gco import GCO
+g=GCO(3,2)
+g.set_data_cost(np.array([[3,0],[0,3],[3,0]]))
+g.set_neighbor_pair(0,1,1)
+g.set_neighbor_pair(1,2,1)
+def callback(*args):
+    g.set_site_data_cost(0,0,9)
+    return int(args[2]!=args[3])
+g.set_smooth_cost_function(callback)
+try:
+    getattr(g,sys.argv[1])()
+except (RuntimeError,ValueError):
+    pass
+else:
+    raise AssertionError("recursive mutation accepted")
+g.set_smooth_cost(np.array([[0,1],[1,0]]))
+getattr(g,sys.argv[1])()
+assert np.all((g.get_labels()>=0)&(g.get_labels()<2))
+'''.replace('import numpy as np','import sys\nimport numpy as np',1)
+    r=subprocess.run([sys.executable,'-c',code,algorithm],capture_output=True,text=True,timeout=20)
+    assert r.returncode==0,r.stderr
+
+
+def test_repeated_graph_lifetime():
+    u=np.array([[3,0],[0,3],[3,0]],dtype=np.int32)
+    e=np.array([[0,1],[1,2]])
+    w=np.ones(2,dtype=np.int32)
+    p=np.array([[0,1],[1,0]],dtype=np.int32)
+    for _ in range(200):
+        labels=gco.cut_general_graph(e,w,u,p)
+        assert labels.tolist()==[1,0,1]

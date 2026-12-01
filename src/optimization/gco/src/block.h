@@ -91,6 +91,8 @@
 #define __BLOCK_H__
 
 #include <stdlib.h>
+#include <new>
+#include <stdexcept>
 
 /***********************************************************************/
 /***********************************************************************/
@@ -106,7 +108,7 @@ public:
 	Block(int size, void (*err_function)(const char *) = NULL) { first = last = NULL; block_size = size; error_function = err_function; }
 
 	/* Destructor. Deallocates all items added so far */
-	~Block() { while (first) { block *next = first -> next; delete first; first = next; } }
+	~Block() { while (first) { block *next = first -> next; delete[] reinterpret_cast<char*>(first); first = next; } }
 
 	/* Allocates 'num' consecutive items; returns pointer
 	   to the first item. 'num' cannot be greater than the
@@ -115,13 +117,14 @@ public:
 	{
 		Type *t;
 
-		if (!last || last->current + num > last->last)
+		if (num <= 0 || num > block_size) throw std::invalid_argument("Invalid GCO pool allocation count");
+		if (!last || num > last->last - last->current)
 		{
 			if (last && last->next) last = last -> next;
 			else
 			{
 				block *next = (block *) new char [sizeof(block) + (block_size-1)*sizeof(Type)];
-				if (!next) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+				if (!next) { if (error_function) (*error_function)("Not enough memory!"); throw std::bad_alloc(); }
 				if (last) last -> next = next;
 				else first = next;
 				last = next;
@@ -209,7 +212,7 @@ public:
 	DBlock(int size, void (*err_function)(const char *) = NULL) { first = NULL; first_free = NULL; block_size = size; error_function = err_function; }
 
 	/* Destructor. Deallocates all items added so far */
-	~DBlock() { while (first) { block *next = first -> next; delete first; first = next; } }
+	~DBlock() { while (first) { block *next = first -> next; delete[] reinterpret_cast<char*>(first); first = next; } }
 
 	/* Allocates one item */
 	Type *New()
@@ -220,7 +223,7 @@ public:
 		{
 			block *next = first;
 			first = (block *) new char [sizeof(block) + (block_size-1)*sizeof(block_item)];
-			if (!first) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+			if (!first) { if (error_function) (*error_function)("Not enough memory!"); throw std::bad_alloc(); }
 			first_free = & (first -> data[0] );
 			for (item=first_free; item<first_free+block_size-1; item++)
 				item -> next_free = item + 1;

@@ -68,3 +68,6 @@ GraphCut 也支持 method='srmp' 的成对问题。密集高阶表有内存限�
 (z,y,x) 整数体素，正 terminal cost 偏向 source=1，负值偏向 sink=0。
 可提供粗分割；默认 unary 符号初始化。full=True 为全图对照。
 返回原始非负 cut 能量及活跃节点数，不把窄带内部 flow 当成完整能量下界。
+
+### 原生安全回归
+GCO 的 Block/DBlock 分配释放不匹配已定位（CI #46691947953，ASan）。修复池释放方式、分配失败路径及回调重入；新增独立进程回调和重复生命周期回归测试。修复是否有效以新提交的 sanitizer 日志为准。Windows 全库构建仍依赖已合并 MeshFix 的 C++20/MSVC 兼容性修复，不在本专项修改 MeshFix。

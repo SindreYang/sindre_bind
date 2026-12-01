@@ -140,6 +140,7 @@ public:
 
     /// Set data costs (unary potentials) for all sites.
     void set_data_cost(py::array unary) {
+        check_idle();
         py::buffer_info buf = unary.request();
         if (buf.ndim != 2 ||
             buf.shape[0] != num_sites_ ||
@@ -168,6 +169,7 @@ public:
 
     /// Set data cost for a single site and label.
     void set_site_data_cost(SiteID site, LabelID label, double cost) {
+        check_idle();
         if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
             throw std::out_of_range("Site or label index out of bounds");
         }
@@ -189,6 +191,7 @@ public:
 
     /// Add an edge between two sites.
     void set_neighbor_pair(SiteID s1, SiteID s2, double weight) {
+        check_idle();
         if (s1 < 0 || s1 >= num_sites_ || s2 < 0 || s2 >= num_sites_ || s1 >= s2) {
             throw std::invalid_argument(
                 "Invalid neighbor pair: s1=" + std::to_string(s1) +
@@ -213,6 +216,7 @@ public:
     void set_all_neighbors(py::array_t<long long, py::array::c_style | py::array::forcecast> sites1,
                            py::array_t<long long, py::array::c_style | py::array::forcecast> sites2,
                            py::array weights) {
+        check_idle();
         py::buffer_info buf1 = sites1.request();
         py::buffer_info buf2 = sites2.request();
         if (buf1.ndim != 1 || buf2.ndim != 1 || buf1.size != buf2.size) {
@@ -263,6 +267,7 @@ public:
 
     /// Set smooth cost matrix (pairwise label compatibility).
     void set_smooth_cost(py::array smooth) {
+        check_idle();
         py::buffer_info buf = smooth.request();
         if (buf.ndim != 2 ||
             buf.shape[0] != num_labels_ ||
@@ -294,6 +299,7 @@ public:
         smooth_cost_storage_ = std::move(candidate);
         max_smooth_ = maximum;
         gco_->setSmoothCost(smooth_cost_storage_.data());
+        smooth_func_ = py::function();
 #if GCO_DEBUG
         std::cout << "[DEBUG] setSmoothCost called, pointer=" << smooth_cost_storage_.data() << std::endl;
 #endif
@@ -301,6 +307,7 @@ public:
 
     /// Set smooth cost for a specific label pair.
     void set_pair_smooth_cost(LabelID l1, LabelID l2, double cost) {
+        check_idle();
         if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
@@ -316,6 +323,7 @@ public:
         } else {
             gco_->setSmoothCost(l1, l2, static_cast<int>(scaled));
         }
+        smooth_func_ = py::function();
         max_smooth_ = std::max(max_smooth_, scaled);
 #if GCO_DEBUG
         std::cout << "[DEBUG] setPairSmoothCost: (" << l1 << "," << l2 << ") cost="
@@ -325,7 +333,9 @@ public:
 
     /// Set a smooth cost function (callback).
     void set_smooth_cost_function(py::function func) {
+        check_idle();
         smooth_func_ = func;
+        smooth_cost_storage_.clear();
         auto cpp_func = [](GCoptimization::SiteID s1, GCoptimization::SiteID s2,
                            GCoptimization::LabelID l1, GCoptimization::LabelID l2,
                            void* data) -> GCoptimization::EnergyTermType {
@@ -340,9 +350,8 @@ public:
                 if (scaled < 0 || scaled * self->max_weight_ > MAX_ENERGY_TERM)
                     throw std::overflow_error("Callback cost times edge weight exceeds supported range");
                 return static_cast<GCoptimization::EnergyTermType>(scaled);
-            } catch (const std::exception& e) {
-                PyErr_SetString(PyExc_RuntimeError, e.what());
-                throw py::error_already_set();
+            } catch (const py::error_already_set&) {
+                throw;
             }
         };
         gco_->setSmoothCost(cpp_func, this);
@@ -353,6 +362,7 @@ public:
 
     /// Run alpha-expansion algorithm.
     double expansion(int max_num_iters = -1) {
+        BusyGuard guard(*this);
         try {
             GCoptimization::EnergyType e = gco_->expansion(max_num_iters);
             double energy = static_cast<double>(e) / UNARY_SCALE;
@@ -361,6 +371,8 @@ public:
                       << ", scaled energy=" << energy << std::endl;
 #endif
             return energy;
+        } catch (const py::error_already_set&) {
+            throw;
         } catch (const GCException& e) {
             throw py::value_error(std::string("GCException in expansion: ") + e.message);
         } catch (const std::exception& e) {
@@ -372,6 +384,7 @@ public:
 
     /// Perform one alpha-expansion move for a specific label.
     bool expansion_on_alpha(LabelID label) {
+        BusyGuard guard(*this);
         if (label < 0 || label >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
@@ -384,6 +397,7 @@ public:
 
     /// Run alpha-beta swap algorithm.
     double swap(int max_num_iters = -1) {
+        BusyGuard guard(*this);
         try {
             GCoptimization::EnergyType e = gco_->swap(max_num_iters);
             double energy = static_cast<double>(e) / UNARY_SCALE;
@@ -392,6 +406,8 @@ public:
                       << ", scaled energy=" << energy << std::endl;
 #endif
             return energy;
+        } catch (const py::error_already_set&) {
+            throw;
         } catch (const GCException& e) {
             throw py::value_error(std::string("GCException in swap: ") + e.message);
         } catch (const std::exception& e) {
@@ -403,6 +419,7 @@ public:
 
     /// Perform a single alpha-beta swap move.
     void alpha_beta_swap(LabelID l1, LabelID l2) {
+        BusyGuard guard(*this);
         if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
             throw std::out_of_range("Label index out of bounds");
         }
@@ -414,16 +431,19 @@ public:
 
     /// Compute total energy of current labeling.
     double compute_energy() {
+        BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->compute_energy();
         return static_cast<double>(e) / UNARY_SCALE;
     }
 
     double compute_data_energy() {
+        BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->giveDataEnergy();
         return static_cast<double>(e) / UNARY_SCALE;
     }
 
     double compute_smooth_energy() {
+        BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->giveSmoothEnergy();
         return static_cast<double>(e) / SMOOTH_SCALE;
     }
@@ -444,6 +464,7 @@ public:
     }
 
     void init_label_at_site(SiteID site, LabelID label) {
+        check_idle();
         if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
             throw std::out_of_range("Site or label index out of bounds");
         }
@@ -454,6 +475,17 @@ public:
     LabelID num_labels() const { return num_labels_; }
 
 private:
+    bool busy_ = false;
+    void check_idle() const {
+        if (busy_) throw std::runtime_error("GCO graph cannot be mutated or solved recursively during a callback");
+    }
+    struct BusyGuard {
+        GCOWrapper& owner;
+        explicit BusyGuard(GCOWrapper& g): owner(g) { owner.check_idle(); owner.busy_ = true; }
+        ~BusyGuard() { owner.busy_ = false; }
+        BusyGuard(const BusyGuard&) = delete;
+        BusyGuard& operator=(const BusyGuard&) = delete;
+    };
     void check_weight(long long weight) const {
         if (weight < 0) throw std::invalid_argument("Edge weight must be nonnegative");
         if (weight * max_smooth_ > MAX_ENERGY_TERM)

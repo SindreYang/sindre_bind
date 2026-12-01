@@ -1251,10 +1251,12 @@ bool GCoptimization::alpha_expansion(LabelID alpha_label)
 
 		printStatus2(alpha_label,-1,size,ticks0);
 	}
-	catch (const GCException& exception)
+	catch (...)
 	{
+		for (SiteID i = 0; i < size; ++i) m_lookupSiteVar[activeSites[i]] = -1;
+		m_labelingInfoDirty = true;
 		delete [] activeSites;
-		handleError(exception.message);
+		throw;
 	}
 	delete [] activeSites;
 	return afterExpansionEnergy < m_beforeExpansionEnergy;
@@ -1383,10 +1385,12 @@ void GCoptimization::alpha_beta_swap(LabelID alpha_label, LabelID beta_label)
 		}
 		m_labelingInfoDirty = true;
 	}
-	catch (const GCException& exception)
+	catch (...)
 	{
+		for (SiteID i = 0; i < size; ++i) m_lookupSiteVar[activeSites[i]] = -1;
+		m_labelingInfoDirty = true;
 		delete [] activeSites;
-		handleError(exception.message);
+		throw;
 	}
 	delete [] activeSites;
 

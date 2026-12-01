@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <new>
+#include <limits>
+#include <stdexcept>
 #include "graph.h"
 
 
@@ -15,10 +18,11 @@ template <typename captype, typename tcaptype, typename flowtype>
 {
 	if (node_num_max < 16) node_num_max = 16;
 	if (edge_num_max < 16) edge_num_max = 16;
+	if (edge_num_max > std::numeric_limits<int>::max()/2) throw std::overflow_error("GCO arc count overflow");
 
 	nodes = (node*) malloc(node_num_max*sizeof(node));
-	arcs = (arc*) malloc(2*edge_num_max*sizeof(arc));
-	if (!nodes || !arcs) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+	arcs = (arc*) malloc(static_cast<size_t>(2)*edge_num_max*sizeof(arc));
+	if (!nodes || !arcs) { free(nodes); free(arcs); if (error_function) (*error_function)("Not enough memory!"); throw std::bad_alloc(); }
 
 	node_last = nodes;
 	node_max = nodes + node_num_max;
@@ -66,8 +70,9 @@ template <typename captype, typename tcaptype, typename flowtype>
 
 	node_num_max += node_num_max / 2;
 	if (node_num_max < node_num + num) node_num_max = node_num + num;
-	nodes = (node*) realloc(nodes_old, node_num_max*sizeof(node));
-	if (!nodes) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+	node* replacement = (node*) realloc(nodes_old, node_num_max*sizeof(node));
+	if (!replacement) { if (error_function) (*error_function)("Not enough memory!"); throw std::bad_alloc(); }
+	nodes = replacement;
 
 	node_last = nodes + node_num;
 	node_max = nodes + node_num_max;
@@ -90,8 +95,9 @@ template <typename captype, typename tcaptype, typename flowtype>
 	arc* arcs_old = arcs;
 
 	arc_num_max += arc_num_max / 2; if (arc_num_max & 1) arc_num_max ++;
-	arcs = (arc*) realloc(arcs_old, arc_num_max*sizeof(arc));
-	if (!arcs) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+	arc* replacement = (arc*) realloc(arcs_old, arc_num_max*sizeof(arc));
+	if (!replacement) { if (error_function) (*error_function)("Not enough memory!"); throw std::bad_alloc(); }
+	arcs = replacement;
 
 	arc_last = arcs + arc_num;
 	arc_max = arcs + arc_num_max;
