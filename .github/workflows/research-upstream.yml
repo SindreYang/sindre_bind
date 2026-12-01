@@ -1,0 +1,15 @@
+name: Research upstream inspection
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/research-upstream.yml'
+      - 'scripts/inspect_research_sources.py'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/inspect_research_sources.py
