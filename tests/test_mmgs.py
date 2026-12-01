@@ -92,3 +92,80 @@ def test_sharp_fold_preserves_ridge(patch):
         assert np.min(np.linalg.norm(a-point,axis=1))<1e-9
     # Surface must remain close to either original plane.
     assert np.max(np.abs(a[:,2]-np.abs(a[:,0]-.5)))<.015
+
+
+@pytest.mark.parametrize("scenario",["degenerate","grid","threads"])
+def test_stress_subprocess(scenario,capsys):
+    import os,subprocess,sys
+    code = r"""
+import json, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+from sindre_bind import mmgs
+
+def grid(n):
+    x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
+    v=np.column_stack((x.ravel(),y.ravel(),.08*np.sin(x.ravel()*5)*np.cos(y.ravel()*5)))
+    i=np.arange(n*n).reshape(n,n)[:-1,:-1].ravel()
+    f=np.vstack((np.column_stack((i,i+1,i+n+1)),np.column_stack((i,i+n+1,i+n))))
+    return v,f
+
+def verify(a,b):
+    assert a.ndim==b.ndim==2 and a.shape[1]==b.shape[1]==3
+    assert len(a)>0 and len(b)>0 and np.isfinite(a).all()
+    assert b.min()>=0 and b.max()<len(a)
+    assert np.all(b[:,0]!=b[:,1]) and np.all(b[:,1]!=b[:,2]) and np.all(b[:,2]!=b[:,0])
+
+def good(i=0):
+    v,f=grid(9)
+    v[:,0]+=i%3
+    a,b=mmgs.remesh(v,f,hmin=.06,hmax=.25,hausd=.008,memory_mb=64)
+    verify(a,b)
+
+start=time.perf_counter()
+scenario=sys.argv[1]
+if scenario=="degenerate":
+    errors=0
+    for seed in range(18):
+        rng=np.random.default_rng(seed)
+        v,f=grid(5)
+        v=v@rng.normal(size=(3,3))
+        kind=seed%6
+        if kind==0: v[1]=v[0]
+        elif kind==1: v[6]=(v[0]+v[1])/2
+        elif kind==2: f=np.vstack((f,f[0]))
+        elif kind==3: f[0]=f[0,::-1]
+        elif kind==4: f=f[1:]
+        else: f=np.vstack((f,[0,1,24]))
+        f=f[rng.permutation(len(f))]
+        print("seed",seed,flush=True)
+        try:
+            a,b=mmgs.remesh(v,f,hmin=.03,hmax=.4,hausd=.01,memory_mb=64)
+        except (RuntimeError,ValueError):
+            errors+=1
+        else:
+            verify(a,b)
+        good(seed)
+    report={"cases":18,"controlled_errors":errors}
+elif scenario=="threads":
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(good,range(40)))
+    report={"threads":4,"calls":40}
+else:
+    v,f=grid(225)
+    a,b=mmgs.remesh(v,f,hmin=.004,hmax=.025,hausd=.001,memory_mb=512)
+    verify(a,b)
+    report={"input_faces":len(f),"output_faces":len(b)}
+report["seconds"]=round(time.perf_counter()-start,3)
+print("MMGS_STRESS "+json.dumps(report),flush=True)
+"""
+    # Keep the larger case out of the ASan job to avoid runner memory exhaustion.
+    if scenario=="grid" and os.environ.get("ASAN_OPTIONS"):
+        pytest.skip("Large mesh stress is covered by release builds")
+    result=subprocess.run([sys.executable,"-X","faulthandler","-c",code,scenario],
+                          capture_output=True,text=True,errors="replace",timeout=110)
+    assert result.returncode==0,(result.stdout+result.stderr)[-16000:]
+    reports=[line for line in result.stdout.splitlines() if line.startswith("MMGS_STRESS ")]
+    assert reports,result.stdout[-4000:]
+    with capsys.disabled():
+        print(reports[-1],flush=True)

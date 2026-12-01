@@ -15,3 +15,13 @@
   crash freedom; sanitizer and real geometry acceptance are still required.
 - Original labels, UVs and other fields are not automatically transferred.
   This is not a self-intersection repair or Boolean library.
+
+## Regression acceptance
+Subprocess tests cover 18 deterministic pathological meshes (including
+coincident/collinear vertices, duplicate faces, inconsistent orientation,
+open boundaries and overloaded edges), 40 calls from four Python threads
+(serialized native work), and a 100,352-face curved surface in release builds.
+A normal Python exception is acceptable on invalid geometry; a crash,
+timeout, invalid result or poisoned subsequent valid call is not.
+The large case is skipped in the sanitizer job only. No clinical accuracy,
+performance advantage over MeshLib, or full repair capability is claimed.
