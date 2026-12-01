@@ -1,0 +1,72 @@
+"""Isolated CPU geometry benchmarks. Run after installing sindre_bind."""
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def grid(side,clip=False):
+    import numpy as np
+    y,x=np.indices((side,side),dtype=np.float32)
+    x=x.ravel()/(side-1); y=y.ravel()/(side-1)
+    v=np.column_stack((x,y,np.zeros_like(x)))
+    if clip:
+        v[:,:2]=v[:,:2]*2-1
+        v=np.column_stack((v,np.ones(len(v),np.float32)))
+    i=np.arange(side*side,dtype=np.int64).reshape(side,side)[:-1,:-1].ravel()
+    f=np.concatenate((np.column_stack((i,i+1,i+side)),np.column_stack((i+1,i+side+1,i+side))))
+    return v,f
+
+def run(case,size,threads,repeats):
+    import numpy as np
+    if case=="pymcubes":
+        from sindre_bind import pymcubes as m
+        x,y,z=np.ogrid[-1:1:complex(0,size),-1:1:complex(0,size),-1:1:complex(0,size)]
+        data=(x*x+y*y+z*z-.64).astype(np.float32)
+        call=lambda:m.marching_cubes(data,0.)
+    elif case=="inpaint":
+        from sindre_bind import mesh_inpaint as m
+        v,f=grid(int(np.sqrt(size)))
+        a=np.zeros((len(v),16),np.float32); a[::100]=1
+        known=np.zeros(len(v),bool); known[::100]=True
+        call=lambda:m.inpaint_vertex_attributes(v,f,a,known)
+    else:
+        from sindre_bind import rasterizer as m
+        v,f=grid(224,True)
+        call=lambda:m.rasterize(v,f,size,size,threads=threads)
+    times=[]
+    for _ in range(repeats):
+        t=time.perf_counter(); out=call(); times.append(time.perf_counter()-t)
+        if case=="pymcubes": assert len(out[1])>0
+        elif case=="inpaint": assert np.all(out[1]>0)
+        else: assert out.mask.any()
+        del out
+    try:
+        import resource
+        peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
+    except ImportError:
+        peak=None
+    return dict(case=case,size=size,threads=threads,seconds=times,median_seconds=float(np.median(times)),peak_process_rss_mib=peak)
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--case",choices=["pymcubes","inpaint","rasterizer"])
+    p.add_argument("--size",type=int)
+    p.add_argument("--threads",type=int,default=1)
+    p.add_argument("--repeats",type=int,default=3)
+    p.add_argument("--output",default="cpu-geometry-benchmarks.json")
+    args=p.parse_args()
+    if args.case:
+        print(json.dumps(run(args.case,args.size,args.threads,args.repeats)))
+        return
+    cases=[("pymcubes",128,1),("pymcubes",256,1),("inpaint",100000,1),("inpaint",1000000,1)]
+    cases.extend(("rasterizer",s,t) for s in (512,1024,2048) for t in (1,4))
+    results=[]
+    for c,s,t in cases:
+        raw=subprocess.check_output([sys.executable,__file__,"--case",c,"--size",str(s),"--threads",str(t),"--repeats",str(args.repeats)],text=True)
+        result=json.loads(raw); results.append(result); print(json.dumps(result),flush=True)
+    Path(args.output).write_text(json.dumps(results,indent=2)+"\n")
+
+if __name__=="__main__":
+    main()
