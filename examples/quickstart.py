@@ -14,7 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
-from sindre_bind import crypto, gco, meshfix
+from sindre_bind import crypto, gco
+from sindre_bind.meshfix import MeshFix
 
 
 def run_crypto(output_dir: Path) -> None:
@@ -45,18 +46,18 @@ def run_graph_cut() -> None:
 
 
 def run_meshfix(output_dir: Path) -> None:
-    """Repair a small tetrahedron and save it as PLY."""
+    """Repair a small tetrahedron; file IO stays in the caller."""
     vertices = np.array(
         [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float64
     )
     faces = np.array(
         [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]], dtype=np.int32
     )
-    fixed_vertices, fixed_faces = meshfix.mesh_fix(vertices, faces)
-    mesh_path = output_dir / "tetrahedron.fixed.ply"
-    meshfix.save_mesh(fixed_vertices, fixed_faces, str(mesh_path))
-    if not mesh_path.is_file():
-        raise RuntimeError(f"meshfix did not create {mesh_path}")
+    mesh = MeshFix(vertices, faces)
+    mesh.fill_holes()
+    fixed_vertices, fixed_faces = mesh.to_numpy()
+    mesh_path = output_dir / "tetrahedron.fixed.npz"
+    np.savez(mesh_path, vertices=fixed_vertices, faces=fixed_faces)
     print(
         "meshfix: saved "
         f"{len(fixed_vertices)} vertices and {len(fixed_faces)} faces to {mesh_path}"
