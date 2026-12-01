@@ -3,6 +3,14 @@ import numpy as np
 from . import _instant_meshes
 
 def remesh(vertices, faces, **options):
+    """Remesh in memory. posy=3 returns triangles, posy=4 returns quads.
+
+    For quad-dominant output (pure_quad=False), upstream irregular polygons
+    are represented by triangle fans with the final index repeated in each
+    four-index row. Pure quads are the default for posy=4.
+    """
+    if options.get("posy",4)==4:
+        options.setdefault("pure_quad",True)
     v = np.asarray(vertices)
     f = np.asarray(faces)
     if v.ndim != 2 or v.shape[1] != 3 or len(v) < 3 or v.dtype.kind not in "fiu":

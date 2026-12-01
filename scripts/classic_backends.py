@@ -130,6 +130,106 @@ def patch_instant(root):
         throw std::invalid_argument("Invalid remeshing options");
     // Create temporary files with RAII cleanup""")
 
+def patch_instant_memory(vendor):
+    # Keep upstream batch processing; change only its data I/O boundaries.
+    root = vendor / "external/instant-meshes/src"
+    replace(root / "batch.h", "bool dominant, bool deterministic);",
+        "bool dominant, bool deterministic, MatrixXu *input_faces = nullptr, MatrixXf *input_vertices = nullptr, MatrixXu *output_faces = nullptr, MatrixXf *output_vertices = nullptr);")
+    p = root / "batch.cpp"
+    replace(p, "bool pure_quad, bool deterministic) {",
+        "bool pure_quad, bool deterministic, MatrixXu *input_faces, MatrixXf *input_vertices, MatrixXu *output_faces, MatrixXf *output_vertices) {")
+    replace(p, '#include "bvh.h"', '#include "bvh.h"\n#include <memory>\n#include <limits>\n#include <cmath>')
+    replace(p, "    BVH *bvh = nullptr;", "    std::unique_ptr<BVH> bvh;")
+    replace(p, "    load_mesh_or_pointcloud(input, F, V, N);",
+        "    if (input_faces && input_vertices) { F.swap(*input_faces); V.swap(*input_vertices); }\n"
+        "    else load_mesh_or_pointcloud(input, F, V, N);")
+    replace(p, "bvh = new BVH(&F, &V, &N, stats.mAABB);",
+        "bvh.reset(new BVH(&F, &V, &N, stats.mAABB));")
+    replace(p, "generate_adjacency_matrix_pointcloud(V, N, bvh, stats, knn_points, deterministic)",
+        "generate_adjacency_matrix_pointcloud(V, N, bvh.get(), stats, knn_points, deterministic)")
+    replace(p, "bvh = new BVH(&mRes.F(), &mRes.V(), &mRes.N(), stats.mAABB);",
+        "bvh.reset(new BVH(&mRes.F(), &mRes.V(), &mRes.N(), stats.mAABB));")
+    replace(p, "crease_out, true, pure_quad, bvh, smooth_iter);",
+        "crease_out, true, pure_quad, bvh.get(), smooth_iter);")
+    replace(p, "vertex_count = V.cols() / 16;", "vertex_count = std::max(1, static_cast<int>(V.cols() / 16));")
+    replace(p, "        face_count = stats.mSurfaceArea / face_area;",
+        """        double target = static_cast<double>(stats.mSurfaceArea) / face_area;
+        if (!std::isfinite(target) || target > std::numeric_limits<int>::max() || target < 1)
+            throw std::invalid_argument("Target edge length produces invalid face count");
+        face_count = static_cast<int>(target);""")
+    replace(p, "        face_count = posy == 4 ? vertex_count : (vertex_count * 2);",
+        """        if (posy != 4 && vertex_count > std::numeric_limits<int>::max()/2)
+            throw std::invalid_argument("Target vertex count overflows");
+        face_count = posy == 4 ? vertex_count : (vertex_count * 2);""")
+    replace(p, '    cout << "Output mesh goals (approximate)" << endl;',
+        """    if (!std::isfinite(scale) || scale <= 0 || face_count <= 0)
+        throw std::invalid_argument("Invalid target sizing");
+    cout << "Output mesh goals (approximate)" << endl;""")
+    replace(p, """    write_mesh(output, F_extr, O_extr, MatrixXf(), Nf_extr);
+    if (bvh)
+        delete bvh;""",
+        """    if (output_faces && output_vertices) { output_faces->swap(F_extr); output_vertices->swap(O_extr); }
+    else write_mesh(output, F_extr, O_extr, MatrixXf(), Nf_extr);""")
+    p = vendor / "src/bindings.cpp"
+    replace(p, "#include <locale>", "#include <locale>\n#include <vector>")
+    source = p.read_text(encoding="utf-8")
+    i = source.index("    // Create temporary files with RAII cleanup")
+    end = "    return read_temp_mesh(output_file.path);"
+    j = source.index(end, i) + len(end)
+    source = source[:i] + """    // Match upstream OBJ loader vertex order and quad split in memory.
+    if (f.shape(0) > std::numeric_limits<int>::max()/6)
+        throw std::invalid_argument("Too many face corners");
+    if (target_vertex_count == 0 || target_face_count == 0 || target_edge_length == 0 ||
+        target_vertex_count < -1 || target_face_count < -1 || target_edge_length < -1)
+        throw std::invalid_argument("Invalid target sizing");
+    std::vector<int> remap(static_cast<size_t>(v.shape(0)), -1);
+    MatrixXf V(3,v.shape(0)), outV;
+    MatrixXu F(3,f.shape(0)*(f.shape(1)==4 ? 2 : 1)), outF;
+    int used=0, face=0;
+    for (py::ssize_t i=0; i<f.shape(0); ++i) {
+        uint32_t ids[4];
+        for (py::ssize_t k=0; k<f.shape(1); ++k) {
+            int old=f(i,k);
+            if (remap[old]<0) {
+                remap[old]=used;
+                for (int d=0; d<3; ++d) V(d,used)=v(old,d);
+                ++used;
+            }
+            ids[k]=static_cast<uint32_t>(remap[old]);
+        }
+        F.col(face++) << ids[0],ids[1],ids[2];
+        if (f.shape(1)==4) F.col(face++) << ids[3],ids[0],ids[2];
+    }
+    V.conservativeResize(3,used);
+    for (int i=0; i<F.cols(); ++i) {
+        Eigen::Vector3f e1=V.col(F(1,i))-V.col(F(0,i)), e2=V.col(F(2,i))-V.col(F(0,i));
+        float area=e1.cross(e2).squaredNorm();
+        if (!std::isfinite(area) || !(area>0)) throw std::invalid_argument("Degenerate triangle");
+    }
+    batch_process("<memory>","<memory>",rosy,posy,target_edge_length,target_face_count,
+        target_vertex_count,crease_angle,extrinsic,align_to_boundaries,smooth_iterations,
+        knn_points,pure_quad,deterministic,&F,&V,&outF,&outV);
+    if (outV.rows()!=3 || outV.cols()<=0 || outV.cols()>std::numeric_limits<int>::max() ||
+        outF.cols()<=0 || (outF.rows()!=3 && outF.rows()!=4))
+        throw std::runtime_error("Invalid remeshing output");
+    py::array_t<float> result_v({static_cast<py::ssize_t>(outV.cols()),py::ssize_t(3)});
+    py::array_t<int> result_f({static_cast<py::ssize_t>(outF.cols()),static_cast<py::ssize_t>(outF.rows())});
+    auto vv=result_v.mutable_unchecked<2>(); auto ff=result_f.mutable_unchecked<2>();
+    for (py::ssize_t i=0; i<vv.shape(0); ++i)
+        for (int k=0; k<3; ++k) {
+            float x=outV(k,i);
+            if (!std::isfinite(x)) throw std::runtime_error("Nonfinite vertex");
+            vv(i,k)=x;
+        }
+    for (py::ssize_t i=0; i<ff.shape(0); ++i)
+        for (py::ssize_t k=0; k<ff.shape(1); ++k) {
+            auto x=outF(k,i);
+            if (x>=static_cast<uint32_t>(outV.cols())) throw std::runtime_error("Invalid face index");
+            ff(i,k)=static_cast<int>(x);
+        }
+    return std::make_tuple(result_v,result_f);""" + source[j:]
+    p.write_text(source, encoding="utf-8")
+
 def patch_lkh(root):
     # Modern scikit-build-core rejects the old non-PEP-621 project.url key.
     replace(root / "pyproject.toml", 'url = "https://github.com/fikisipi/elkai"\n', "")
@@ -251,27 +351,15 @@ def main():
                 shutil.copytree(root, vendor, ignore=shutil.ignore_patterns(".git", ".github"))
                 p = vendor / "src/bindings.cpp"
                 replace(p, "PYBIND11_MODULE(_pyinstantmeshes, m)", "PYBIND11_MODULE(_instant_meshes, m)")
-                replace(p, "#include <fstream>", "#include <fstream>\n#include <filesystem>\n#include <chrono>")
-                replace(p, '    TempFile input_file(generate_temp_filename("pyim_input", ".obj"));\n    TempFile output_file(generate_temp_filename("pyim_output", ".obj"));',
-                    '    struct Workspace {\n'
-                    '        std::filesystem::path path;\n'
-                    '        Workspace() {\n'
-                    '            auto base = std::filesystem::temp_directory_path();\n'
-                    '            std::random_device rng;\n'
-                    '            for (int i=0; i<32; ++i) {\n'
-                    '                auto p = base / ("sindre-im-" + std::to_string(rng()) + "-" + std::to_string(rng()));\n'
-                    '                if (std::filesystem::create_directory(p)) { path = p; return; }\n'
-                    '            }\n'
-                    '            throw std::runtime_error("Cannot create temporary workspace");\n'
-                    '        }\n'
-                    '        ~Workspace() { std::error_code ec; std::filesystem::remove_all(path, ec); }\n'
-                    '    } workspace;\n'
-                    '    TempFile input_file((workspace.path / "input.obj").string());\n'
-                    '    TempFile output_file((workspace.path / "output.obj").string());')
+                patch_instant_memory(vendor)
                 p = vendor / "CMakeLists.txt"
                 replace(p, "set(CMAKE_CXX_STANDARD 11)", "set(CMAKE_CXX_STANDARD 17)")
                 replace(p, "-std=gnu++11", "-std=gnu++17")
                 replace(p, "-std=c++11", "-std=c++17")
+                replace(p, "add_subdirectory(external/instant-meshes/ext/tbb EXCLUDE_FROM_ALL)",
+                    "add_subdirectory(external/instant-meshes/ext/tbb EXCLUDE_FROM_ALL)\n"
+                    "set_property(TARGET tbb_static PROPERTY CXX_STANDARD 11)\n"
+                    "if(MSVC)\n  add_compile_definitions(_HAS_STD_BYTE=0)\n  target_compile_definitions(tbb_static PRIVATE _HAS_STD_BYTE=0)\nendif()")
                 replace(p, "pybind11_add_module(_pyinstantmeshes", "pybind11_add_module(_instant_meshes")
                 replace(p, "target_link_libraries(_pyinstantmeshes", "target_link_libraries(_instant_meshes")
                 replace(p, "set_target_properties(_pyinstantmeshes", "set_target_properties(_instant_meshes")

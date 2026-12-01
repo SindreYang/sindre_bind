@@ -17,3 +17,14 @@ def test_remesh():
 def test_invalid(bad):
     with pytest.raises(ValueError):
         remesh(V,bad)
+
+def test_no_file_io(monkeypatch,tmp_path):
+    missing=tmp_path/"missing"
+    for key in ("TMPDIR","TEMP","TMP"):
+        monkeypatch.setenv(key,str(missing))
+    a,b=remesh(V,F,target_vertex_count=50,posy=3,rosy=6,deterministic=True)
+    assert len(a) and len(b) and not missing.exists()
+
+def test_degenerate():
+    with pytest.raises(ValueError):
+        remesh(np.array([[0.,0.,0.],[1.,0.,0.],[2.,0.,0.]]),np.array([[0,1,2]]))

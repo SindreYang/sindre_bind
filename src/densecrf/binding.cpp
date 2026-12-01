@@ -7,7 +7,7 @@
 #include <memory>
 #include <stdexcept>
 namespace py = pybind11;
-using Array = py::array_t<float, py::array::c_style | py::array::forcecast>;
+using NumpyFloatArray = py::array_t<float, py::array::c_style | py::array::forcecast>;
 
 class Model {
     int n_, c_;
@@ -17,7 +17,7 @@ class Model {
             throw std::invalid_argument("Invalid dimensions");
         return static_cast<int>(n);
     }
-    MatrixXf matrix(const Array& data, bool features) const {
+    MatrixXf matrix(const NumpyFloatArray& data, bool features) const {
         if (data.ndim() != 2 || data.shape(0) != n_ ||
             data.shape(1) <= 0 || (!features && data.shape(1) != c_))
             throw std::invalid_argument("Invalid array shape");
@@ -42,8 +42,8 @@ public:
             throw std::invalid_argument("Model dimensions overflow");
         core_ = std::make_unique<::DenseCRF>(n_,c_);
     }
-    void set_unary(const Array& unary) { core_->setUnaryEnergy(matrix(unary,false)); }
-    void add_features(const Array& f, float weight) {
+    void set_unary(const NumpyFloatArray& unary) { core_->setUnaryEnergy(matrix(unary,false)); }
+    void add_features(const NumpyFloatArray& f, float weight) {
         if (!std::isfinite(weight)) throw std::invalid_argument("Weight must be finite");
         auto m = matrix(f,true);
         core_->addPairwiseEnergy(m,new PottsCompatibility(weight),DIAG_KERNEL,NORMALIZE_SYMMETRIC);

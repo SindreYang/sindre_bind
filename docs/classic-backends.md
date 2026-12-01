@@ -58,3 +58,7 @@ python -m pip install . --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON
 ```
 
 DenseCRF 仅新增 pybind11 适配器，核心不重写。接口使用 N×C unary energy、N×D features（调用方预先缩放），首版支持 Potts compatibility。为保护原始 lattice 的 short key 和 int offset，暂有保守特征范围检查，后续需按实际坐标计算精确界限。保持 GIL。Instant Meshes 保留原始批处理入口，临时文件仍存在，但使用独立随机目录；不公开文件接口。暂以 C++17 编译旧 TBB 依赖，后续验证 C++20。三个尚未完整 vendoring 的库不宣称已可离线默认构建。本轮代码需 CI 验证。
+
+## 原生内存入口与联合构建
+
+Instant Meshes 的原始 batch_process 增加可选内存输入输出，保留原算法，不再经 OBJ 文件往返。默认 posy=4 使用纯四边形；显式 pure_quad=False 时保持原始四列编码（末索引重复代表不规则多边形的三角扇）。不自动修复零面积三角形，明确报错。旧 TBB 目标单独使用 C++11，主绑定使用 C++17；Windows 关闭 std::byte 冲突。DenseCRF 修复 Eigen Array 命名冲突。CI 同时构建四个算法，验证不依赖独立的上游 Python 包。完整源码尚未全部纳入 Git，下一步仍需验证完整离线 sdist。
