@@ -1,0 +1,119 @@
+"""Reproducible solver baseline; run against an installed wheel on Linux."""
+import argparse
+import json
+import os
+import platform
+import statistics
+import subprocess
+import sys
+from time import perf_counter
+
+import numpy as np
+
+METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'region_push_relabel', 'touch_expand', 'meshfix')
+
+
+def case(method, size, repeats):
+    rng = np.random.default_rng(20261202)
+    if method == 'meshfix':
+        from sindre_bind import meshfix
+        side = max(2, int(np.sqrt(size)))
+        y, x = np.indices((side, side))
+        v = np.column_stack((x.ravel(), y.ravel(), np.zeros(side*side))).astype(float)
+        a = (y[:-1,:-1]*side+x[:-1,:-1]).ravel()
+        faces = np.concatenate((np.column_stack((a,a+1,a+side+1)), np.column_stack((a,a+side+1,a+side))))
+        def solve():
+            with meshfix.Mesh(v, faces) as mesh:
+                return mesh.to_numpy()
+        def verify(result):
+            assert len(result[0]) == len(v) and len(result[1]) == len(faces)
+            assert np.isfinite(result[0]).all()
+            return {'vertices':len(v),'faces':len(faces)}
+        count=len(v)
+    elif method in ('region_push_relabel','touch_expand'):
+        from sindre_bind import optimization
+        side = max(2, int(size**(1/3)))
+        shape=(side,side,side)
+        target=rng.integers(0,2,shape,dtype=np.int16)
+        if method=='region_push_relabel':
+            source=(1-target)*20; sink=target*20
+            weights=[np.ones(tuple(s-(j==axis) for j,s in enumerate(shape)),dtype=np.int64) for axis in range(3)]
+            def solve(): return optimization.region_push_relabel.solve(source,sink,weights)
+        else:
+            terminal=(2*target-1)*20
+            def solve(): return optimization.touch_expand.solve(terminal,1)
+        expected=sum(int(np.count_nonzero(np.diff(target,axis=a))) for a in range(3))
+        def verify(r):
+            assert np.array_equal(r.labels,target), method
+            assert r.energy==expected, (r.energy,expected)
+            return {'energy':float(r.energy)}
+        count=target.size
+    else:
+        from sindre_bind import gco
+        count=size
+        target=rng.integers(0,2,size,dtype=np.int64)
+        unary=np.column_stack((target*20,(1-target)*20))
+        edges=np.column_stack((np.arange(size-1),np.arange(1,size)))
+        weights=np.ones(size-1,dtype=np.int64)
+        smooth=np.array([[0,1],[1,0]],dtype=np.int64)
+        expected=int(np.count_nonzero(np.diff(target)))
+        if method=='gco':
+            def solve(): return gco.cut_general_graph(edges,weights,unary,smooth)
+            def verify(r):
+                assert np.array_equal(r,target)
+                return {'energy':expected}
+        else:
+            from sindre_bind.optimization import GraphCut
+            problem=GraphCut(unary,edges,weights,smooth)
+            def solve(): return problem.solve(method=method)
+            def verify(r):
+                assert np.array_equal(r.labels,target), method
+                assert r.energy==expected,(r.energy,expected)
+                if r.lower_bound is not None: assert r.lower_bound<=r.energy+1e-7
+                return {'energy':float(r.energy)}
+    verify(solve())
+    timings=[]
+    for _ in range(repeats):
+        start=perf_counter(); result=solve(); timings.append(perf_counter()-start)
+        quality=verify(result)
+        del result
+    import resource
+    rss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return dict(method=method, requested_size=size, actual_size=int(count), repeats=repeats,
+                median_ms=1000*statistics.median(timings), min_ms=1000*min(timings),
+                max_ms=1000*max(timings), peak_process_rss_kib=int(rss), **quality)
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--sizes',nargs='+',type=int,default=[1000,10000])
+    p.add_argument('--methods',nargs='+',choices=METHODS,default=list(METHODS))
+    p.add_argument('--repeats',type=int,default=3)
+    p.add_argument('--output',default='benchmark.json')
+    p.add_argument('--compiler',default='unknown')
+    p.add_argument('--worker',action='store_true')
+    a=p.parse_args()
+    if a.repeats<1 or any(n<2 for n in a.sizes): p.error('positive repeats and sizes >= 2 required')
+    if a.worker:
+        print(json.dumps(case(a.methods[0],a.sizes[0],a.repeats)))
+        return
+    results=[]
+    for method in a.methods:
+        for size in a.sizes:
+            cmd=[sys.executable,__file__,'--worker','--methods',method,'--sizes',str(size),'--repeats',str(a.repeats)]
+            try:
+                r=subprocess.run(cmd,capture_output=True,text=True,timeout=180,check=True)
+                row=json.loads(r.stdout.strip().splitlines()[-1])
+                row['status']='passed'
+            except (subprocess.SubprocessError,ValueError,IndexError) as exc:
+                row={'method':method,'requested_size':size,'status':'failed','error':str(exc),
+                     'stderr':str(getattr(exc,'stderr',''))[-4000:]}
+            results.append(row)
+            print(json.dumps(row),flush=True)
+    report={'python':sys.version,'platform':platform.platform(),'numpy':np.__version__,
+            'compiler':a.compiler,'commit':os.environ.get('GITHUB_SHA'),'results':results}
+    with open(a.output,'w',encoding='utf8') as file: json.dump(report,file,indent=2)
+    if any(r['status']!='passed' for r in results): raise SystemExit(1)
+
+
+if __name__=='__main__':main()

@@ -76,3 +76,7 @@ workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` �
 所有原生优化后端放在 `src/optimization/<solver>/`，对应 Python 包为
 `sindre_bind.optimization.<solver>`。各自提供 CMake 构建选项、输入检查和回归测试。
 详见 [优化算法架构与候选](optimization.md)。
+
+## 性能基准
+
+使用 `python benchmarks/native_benchmark.py --sizes 1000 10000 --repeats 3 --output benchmark.json`（Linux，须安装启用全部后端的版本）。每种算法/规模在独立子进程执行，记录预热后的中位耗时、最小/最大耗时、峰值进程 RSS 和正确性结果。CI 分别用 GCC/Clang 生成报告。不同 runner 的结果存在机器差异，不直接作为严格编译器速度比；需在同一机器同配置复测。当前是合成基线，不代表真实病例、最困难图或百万级压力验证。旧版本可使用 `--methods gco meshfix` 对照。不得以测试失败或不同目标函数的结果作为加速证据。
