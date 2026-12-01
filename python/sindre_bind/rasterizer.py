@@ -22,7 +22,8 @@ class RasterResult:
 def rasterize(clip_vertices,faces,width,height,*,threads=0,max_pixels=16777216):
     """Clip-space (N,4) homogeneous vertices, pixel-center NDC convention.
     Row zero is NDC y=-1, face_id=-1 and depth=inf on background.
-    Depth is NDC z mapped to [0,1]. Triangles crossing w=0 are unsupported.
+    Depth is NDC z mapped to [0,1]. Camera-crossing triangles are clipped in homogeneous coordinates;
+    barycentrics always refer to the original triangle.
     """
     v=np.asarray(clip_vertices)
     if v.dtype.kind not in "fiu":
