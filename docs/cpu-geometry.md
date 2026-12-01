@@ -32,3 +32,8 @@ Windows first attempt failed before compilation due to unquoted pip config setti
 
 ## Second-stage changes
 Previous fixed-head specialized Linux Release, ASan/UBSan and Windows MSVC all passed: https://github.com/SindreYang/sindre_bind/actions/runs/46709519610 (175127c). Current head adds camera-plane clipping and original barycentric regression, and a same-run PyMCubes 0.1.6 reference comparison (float32/float64, 128³/256³ and strided randomized fields). PyMCubes/SciPy is installed only in reference CI, not as a runtime dependency. Latest results pending. Upstream smoothing depends on SciPy; not part of the C++ extraction kernel. The Hunyuan ports still need comparable reference benchmarks and release/license review.
+
+## 第三阶段：主分支同步及精度回归
+- 已同步 MMGS 主分支，合并提交 77a968b。专项任务 https://github.com/SindreYang/sindre_bind/actions/runs/46711654754 ：Linux Release 37/37，ASan/UBSan 37/37，Windows MSVC 通过；相机裁剪与原始顶点映射回归通过。
+- 官方 PyMCubes 0.1.6 对照首轮失败：面索引相同，顶点最大绝对误差 1.20730512e-08。检查上游 Cython 签名确认阈值参数为 float，原生封装为 double。对照脚本现对双方传入完全相同的 float32 可表示阈值（6d50755），保持 1e-12 容差和完全相同面索引的验收要求；新增解析平面测试保护原生 double 精度（081c9e7）。复验尚待 CI。
+- 本轮 Linux Release 合成数据中位耗时：128³ 23.98ms、256³ 230.39ms；约 10 万顶点 85.57ms、100 万顶点 1099.69ms；2048² 光栅化 1/4 线程 71.12/47.82ms。不同运行器之间的绝对耗时不可作为严格提速证明。
