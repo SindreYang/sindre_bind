@@ -1,3 +1,4 @@
+"""MeshFix 接口、职责分离与原生安全回归。"""
 import gc
 
 import numpy as np
@@ -7,12 +8,22 @@ from sindre_bind import meshfix
 
 @pytest.fixture
 def tetra():
+    """创建四面体网格。
+    
+    Returns:
+        顶点和三角面数组。
+    """
     v = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)
     f = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], dtype=int)
     return v, f
 
 
 def test_constructor_and_export_preserve_input(tetra):
+    """验证构造与导出保留输入。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     v = np.vstack([v, [8., 9., 10.]])
     f = f[::-1].copy()
@@ -30,6 +41,11 @@ def test_constructor_and_export_preserve_input(tetra):
 
 
 def test_small_mesh_hole_is_filled(tetra):
+    """验证按边数限制补洞。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     mesh = meshfix.MeshFix(v, f[:-1])
     assert not mesh.fill_holes(max_edges=2)
@@ -40,11 +56,21 @@ def test_small_mesh_hole_is_filled(tetra):
 
 
 def test_default_small_mesh_repair(tetra):
+    """验证默认修复。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     fixed = meshfix.mesh_fix(*tetra)
     assert len(fixed[1]) == 4
 
 
 def two_disks():
+    """创建两个开放圆盘组件。
+    
+    Returns:
+        顶点和三角面数组。
+    """
     v = np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0],[.5,.5,0],
                   [1.2,0,0],[2.2,0,0],[2.2,1,0],[1.2,1,0],[1.7,.5,0]])
     f = np.array([[4,0,1],[4,1,2],[4,2,3],[4,3,0],
@@ -53,6 +79,7 @@ def two_disks():
 
 
 def test_component_join_threshold_and_progress():
+    """验证组件连接阈值与进展。"""
     v, f = two_disks()
     mesh = meshfix.MeshFix(v, f)
     assert mesh.join_components(max_distance=.19) == 0
@@ -62,11 +89,21 @@ def test_component_join_threshold_and_progress():
 
 
 def test_join_skips_single_component(tetra):
+    """验证单组件不需连接。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     assert meshfix.MeshFix(v, f[:-1]).join_components() == 0
 
 
 def test_fill_does_not_remove_other_components(tetra):
+    """验证补洞不删除其他组件。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     both = np.vstack([v, v + 5])
     faces = np.vstack([f[:-1], f + len(v)])
@@ -76,6 +113,11 @@ def test_fill_does_not_remove_other_components(tetra):
 
 
 def test_remove_small_components_is_independent(tetra):
+    """验证删除组件职责独立。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     mesh = meshfix.MeshFix(np.vstack([v, v+5]), np.vstack([f, f[:1]+4]))
     assert mesh.remove_small_components() == 1
@@ -83,6 +125,11 @@ def test_remove_small_components_is_independent(tetra):
 
 
 def test_area_threshold_can_remove_all_components(tetra):
+    """验证面积阈值可删除全部组件。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     mesh = meshfix.MeshFix(*tetra)
     assert mesh.remove_small_components(min_area=100) == 1
     assert mesh.to_numpy()[1].shape == (0, 3)
@@ -94,6 +141,12 @@ def test_area_threshold_can_remove_all_components(tetra):
 
 @pytest.mark.parametrize("stride", [1, -1])
 def test_strided_input(tetra, stride):
+    """验证非连续数组。
+    
+    Args:
+        tetra: 四面体测试网格。
+        stride: 数组切片步长。
+    """
     v, f = tetra
     backing = np.zeros((4, 6))
     backing[:, ::2] = v
@@ -104,6 +157,12 @@ def test_strided_input(tetra, stride):
 
 @pytest.mark.parametrize("bad", [-1, 4, 2**32])
 def test_invalid_face_indices(tetra, bad):
+    """验证非法面索引。
+    
+    Args:
+        tetra: 四面体测试网格。
+        bad: 非法输入值。
+    """
     v, f = tetra
     f = f.astype(np.int64)
     f[0, 0] = bad
@@ -121,12 +180,24 @@ def test_invalid_face_indices(tetra, bad):
     (np.ones((3,3)), np.array([[0.,1.,2.]])),
 ])
 def test_invalid_arrays(v, f):
+    """验证畸形数组。
+    
+    Args:
+        v: 顶点数组。
+        f: 三角面数组。
+    """
     with pytest.raises(ValueError):
         meshfix.MeshFix(v, f)
 
 
 @pytest.mark.parametrize("value", [-1, float("inf"), float("nan")])
 def test_invalid_threshold_is_rejected_before_modification(tetra, value):
+    """验证修改前拒绝非法阈值。
+    
+    Args:
+        tetra: 四面体测试网格。
+        value: 待测阈值。
+    """
     mesh = meshfix.MeshFix(*tetra)
     with pytest.raises(ValueError):
         mesh.join_components(value)
@@ -136,6 +207,11 @@ def test_invalid_threshold_is_rejected_before_modification(tetra, value):
 
 
 def test_no_repair_preserves_arrays_and_unused_vertices(tetra):
+    """验证禁用修复保留孤立点。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     v = np.vstack([v, [8., 9., 10.]])
     f = f[::-1].copy()
@@ -148,6 +224,7 @@ def test_no_repair_preserves_arrays_and_unused_vertices(tetra):
 
 
 def test_nonmanifold_edge_is_accepted_for_topology_operations():
+    """验证非流形边可进入拓扑处理。"""
     v = np.array([[0,0,0],[1,0,0],[0,1,0],[0,-1,0],[0,0,1]], dtype=float)
     f = np.array([[0,1,2],[1,0,3],[0,1,4]])
     mesh = meshfix.MeshFix(v, f)
@@ -159,6 +236,11 @@ def test_nonmanifold_edge_is_accepted_for_topology_operations():
 
 
 def test_objects_have_independent_lifetime(tetra):
+    """验证独立对象生命周期。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     a = meshfix.MeshFix(v, f[:-1])
     b = meshfix.MeshFix(v, f[:-1])
@@ -169,6 +251,7 @@ def test_objects_have_independent_lifetime(tetra):
 
 
 def test_only_algorithm_api_is_exported():
+    """验证仅导出正式算法接口。"""
     assert meshfix.__all__ == ["MeshFix", "mesh_fix"]
     for name in ("Mesh", "load_mesh", "save_mesh", "file_fix", "mesh_from_numpy", "release_mesh"):
         assert not hasattr(meshfix, name)
@@ -183,6 +266,12 @@ def test_only_algorithm_api_is_exported():
      np.array([[0,1,2],[3,4,5]])),
 ])
 def test_pathological_cleanup_does_not_crash(vertices, faces):
+    """验证异常网格清理不崩溃。
+    
+    Args:
+        vertices: 顶点数组。
+        faces: 三角面数组。
+    """
     # The only faces may be removed by native cleanup. False or a normal
     # exception is acceptable; a native abort or a successful empty result is not.
     for _ in range(5):
@@ -201,6 +290,11 @@ def test_pathological_cleanup_does_not_crash(vertices, faces):
 
 
 def test_repeat_native_operations(tetra):
+    """验证重复原生修复。
+    
+    Args:
+        tetra: 四面体测试网格。
+    """
     v, f = tetra
     for i in range(100):
         mesh = meshfix.MeshFix(v, f[:-1])
@@ -222,6 +316,13 @@ def test_repeat_native_operations(tetra):
     ("million", 110),
 ])
 def test_native_stress_subprocess(scenario, timeout, capsys):
+    """隔离执行原生压力测试。
+    
+    Args:
+        scenario: 压力测试场景。
+        timeout: 超时秒数。
+        capsys: pytest 输出捕获工具。
+    """
     import os
     from pathlib import Path
     import subprocess

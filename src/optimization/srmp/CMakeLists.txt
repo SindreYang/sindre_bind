@@ -1,3 +1,4 @@
+# 构建 srmp 原生优化扩展并安装至 Python 包。
 file(GLOB SRMP_SOURCES CONFIGURE_DEPENDS vendor/Algs/*.cpp vendor/FactorTypes/*.cpp)
 pybind11_add_module(_srmp wrapper.cpp ${SRMP_SOURCES})
 target_include_directories(_srmp PRIVATE vendor)

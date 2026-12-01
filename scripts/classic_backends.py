@@ -424,7 +424,8 @@ include_directories(
     p.write_text(prefix + data + """
 target_compile_features(_instant_meshes PRIVATE cxx_std_20)
 if(MSVC)
-  target_compile_definitions(_instant_meshes PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+  # CMake already links TBB::tbb; suppress upstream hard-coded tbb12.lib pragma.
+  target_compile_definitions(_instant_meshes PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX __TBB_NO_IMPLICIT_LINKAGE=1)
 endif()
 install(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)
 install(FILES external/oneTBB/LICENSE.txt DESTINATION sindre_bind/licenses/oneTBB)

@@ -1,4 +1,4 @@
-"""Shared interface for discrete pairwise energy minimization."""
+"""离散成对能量最小化的统一接口。"""
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -7,10 +7,19 @@ import numpy as np
 
 @dataclass(frozen=True)
 class OptimizationResult:
-    """Result of optimization; unavailable backend metrics remain None.
-
-    energy is evaluated on the original input costs, not the solver's
-    quantized internal objective. It is not an optimality certificate.
+    """保存完整优化结果及可用的后端指标。
+    
+    Attributes:
+        labels: 节点标签数组。
+        energy: 原始目标能量。
+        method: 求解器名称。
+        elapsed_time: 耗时，秒。
+        lower_bound: 能量下界，未提供时 None。
+        iterations: 迭代次数，未提供时 None。
+        converged: 收敛状态，未提供时 None。
+    
+    Notes:
+        能量按原始代价计算，不构成最优性证明。
     """
     labels: np.ndarray
     energy: float
@@ -22,12 +31,26 @@ class OptimizationResult:
 
 
 class GraphCut:
-    """Pairwise discrete energy problem, with GCO and TRW-S backends.
-
-    Other optimization problem classes (e.g. higher-order factors) should
-    expose their own appropriate interfaces. No automatic solver fallback.
+    """统一离散成对优化问题。
+    
+    Attributes:
+        unary_cost: 一元代价数组。
+        edges: 图边数组。
+        edge_weights: 边权数组。
+        pairwise_cost: 成对代价表或 None。
+    
+    Notes:
+        支持 GCO、TRW-S、QPBO、LSA-TR 和 SRMP，不自动切换求解器。
     """
     def __init__(self, unary_cost, edges, edge_weights, pairwise_cost=None):
+        """保存待优化的图与代价数组。
+        
+        Args:
+            unary_cost: (N, K) 一元代价。
+            edges: (M, 2) 图边。
+            edge_weights: (M,) 边权。
+            pairwise_cost: 成对代价表，None 表示默认 Potts。
+        """
         self.unary_cost = np.asarray(unary_cost)
         self.edges = np.asarray(edges)
         self.edge_weights = np.asarray(edge_weights)
@@ -35,6 +58,25 @@ class GraphCut:
 
     def solve(self, method='gco', *, algorithm=None, n_iter=-1,
               init_labels=None, down_weight_factor=None, tolerance=None):
+        """调用指定后端求解成对能量问题。
+        
+        Args:
+            method: 求解器名称。
+            algorithm: 后端支持的算法。
+            n_iter: 迭代限制，-1 使用后端默认约定。
+            init_labels: 可选初始标签。
+            down_weight_factor: GCO 代价缩放因子。
+            tolerance: 支持该参数的后端的收敛容差。
+        
+        Returns:
+            优化结果；QPBO 可返回含未确定标签的 QPBOResult。
+        
+        Raises:
+            ValueError: 后端或参数组合不支持、输入无效时。
+        
+        Notes:
+            不自动更换后端。
+        """
         if method == 'srmp':
             if algorithm not in (None, 'srmp') or init_labels is not None or down_weight_factor is not None:
                 raise ValueError('SRMP does not support GCO options')

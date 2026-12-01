@@ -1,8 +1,9 @@
+# 全库构建入口：统一 C++20、编译器及可选原生模块。
 cmake_minimum_required(VERSION 3.20)
 project(sindre_bind VERSION 1.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Enforce actual language mode even in nested third-party CMake projects.
+# 强制所有 C++ 编译单元使用 C++20，含嵌套第三方项目。
 if(MSVC)
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_CURRENT_SOURCE_DIR}/src/require_cxx20.hpp>")
 else()
@@ -14,6 +15,10 @@ if(SINDRE_EXPECT_COMPILER AND (NOT CMAKE_CXX_COMPILER_ID STREQUAL SINDRE_EXPECT_
 endif()
 message(STATUS "sindre_bind: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, C++${CMAKE_CXX_STANDARD}")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# 原生导出的中文文档必须以 UTF-8 编译，避免 Windows 本地代码页破坏字符串。
+if(MSVC)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
+endif()
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "sindre_bind supports Windows and Linux")
 endif()
@@ -34,11 +39,13 @@ add_subdirectory(src/optimization)
 if(SINDRE_BUILD_MESHFIX)
   add_subdirectory(src/meshfix)
 endif()
+
 option(SINDRE_BUILD_MMGS "Build MMGS surface remeshing" ON)
 if(SINDRE_BUILD_MMGS)
   add_subdirectory(src/mmgs)
 endif()
 
+# 经典算法按源码准备情况启用，正式 wheel 显式开启全部。
 option(SINDRE_BUILD_XATLAS "Build UV atlas" ON)
 if(SINDRE_BUILD_XATLAS)
   add_subdirectory(src/xatlas)

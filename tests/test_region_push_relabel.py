@@ -1,3 +1,4 @@
+"""规则网格最大流正确性及跨块跨页测试。"""
 import itertools
 import numpy as np
 import pytest
@@ -6,11 +7,24 @@ from sindre_bind.optimization import region_push_relabel
 
 @pytest.mark.parametrize('shape',[(2,3),(2,2,2)])
 def test_grid_exact(shape):
+    """验证规则网格割能量与穷举一致。
+    
+    Args:
+        shape: 网格形状。
+    """
     rng=np.random.default_rng(7)
     source=rng.integers(0,5,size=shape);sink=rng.integers(0,5,size=shape)
     weights=[rng.integers(0,4,size=tuple(s-(j==a) for j,s in enumerate(shape))) for a in range(len(shape))]
     rev=[rng.integers(0,4,size=w.shape) for w in weights]
     def energy(x):
+        """计算候选标签的有向割能量。
+        
+        Args:
+            x: 候选标签。
+        
+        Returns:
+            原始目标能量。
+        """
         result=np.where(x,source,sink).sum()
         for axis,(f,b) in enumerate(zip(weights,rev)):
             l=np.take(x,range(shape[axis]-1),axis=axis)
@@ -23,6 +37,7 @@ def test_grid_exact(shape):
     assert r.labels.shape==shape
 
 def test_multiple_blocks():
+    """验证多块规则网格。"""
     source=np.zeros((9,11),int);sink=np.ones_like(source)*3
     weights=[np.ones((8,11),int),np.ones((9,10),int)]
     r=region_push_relabel.solve(source,sink,weights)
@@ -32,6 +47,11 @@ def test_multiple_blocks():
 
 @pytest.mark.parametrize('shape',[(9,9,9),(2,9,17),(17,2,9)])
 def test_multiblock_3d_boundary_masks(shape):
+    """验证三维跨块边界掩码。
+    
+    Args:
+        shape: 网格形状。
+    """
     rng=np.random.default_rng(19)
     target=rng.integers(0,2,size=shape,dtype=np.int64)
     source=(1-target)*30; sink=target*30
@@ -43,7 +63,11 @@ def test_multiblock_3d_boundary_masks(shape):
 
 @pytest.mark.parametrize('shape',[(13,17),(9,9,9),(25,25,25)])
 def test_directed_grid_matches_qpbo_across_pages(shape):
-    """Independent exact submodular bound, including blocks beyond the page cache."""
+    """用 QPBO 精确次模下界验证跨页有向网格。
+    
+    Args:
+        shape: 网格形状。
+    """
     from sindre_bind.optimization import qpbo
     rng=np.random.default_rng(20261202)
     source=rng.integers(0,12,size=shape,dtype=np.int64)

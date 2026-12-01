@@ -1,3 +1,4 @@
+# Python 包元数据、构建后端和安装依赖。
 [build-system]
 requires = ["scikit-build-core>=0.10,<2", "pybind11>=2.13,<4"]
 build-backend = "scikit_build_core.build"
@@ -50,6 +51,6 @@ manylinux-x86_64-image = "manylinux_2_28"
 environment = { CC = "gcc", CXX = "g++", SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }
 
 [tool.cibuildwheel.windows]
-# oneTBB is installed beside its extension by CMake; retain it and inspect its dependencies.
+# 保留包内私有 oneTBB DLL，同时检查传递依赖。
 repair-wheel-command = "delvewheel repair --ignore-existing --analyze-existing -w {dest_dir} -v {wheel}"
 environment = { SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }
