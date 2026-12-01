@@ -44,6 +44,8 @@ Copyright (c) 2012 Brandon Pelfrey
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <limits>
+#include <stdexcept>
 #include <assert.h>
 #include <float.h> // FLT_MAX
 #include <limits.h>
@@ -7978,14 +7980,18 @@ class AtlasImage
 public:
 	AtlasImage(uint32_t width, uint32_t height) : m_width(width), m_height(height)
 	{
-		m_data.resize(m_width * m_height);
+		if (uint64_t(m_width) * m_height > UINT32_MAX)
+            throw std::overflow_error("Atlas image dimensions overflow");
+        m_data.resize(m_width * m_height);
 		memset(m_data.data(), 0, sizeof(uint32_t) * m_data.size());
 	}
 
 	void resize(uint32_t width, uint32_t height)
 	{
 		Array<uint32_t> data;
-		data.resize(width * height);
+		if (uint64_t(width) * height > UINT32_MAX)
+            throw std::overflow_error("Atlas image dimensions overflow");
+        data.resize(width * height);
 		memset(data.data(), 0, sizeof(uint32_t) * data.size());
 		for (uint32_t y = 0; y < min(m_height, height); y++)
 			memcpy(&data[y * width], &m_data[y * m_width], min(m_width, width) * sizeof(uint32_t));
@@ -8286,7 +8292,9 @@ struct Atlas
 		// Estimate resolution and/or texels per unit if not specified.
 		m_texelsPerUnit = options.texelsPerUnit;
 		uint32_t resolution = options.resolution > 0 ? options.resolution + options.padding * 2 : 0;
-		const uint32_t maxResolution = m_texelsPerUnit > 0.0f ? resolution : 0;
+		if (resolution > 65535u)
+            throw std::overflow_error("Padded atlas resolution exceeds integer range");
+        const uint32_t maxResolution = m_texelsPerUnit > 0.0f ? resolution : 0;
 		if (resolution <= 0 || m_texelsPerUnit <= 0) {
 			if (resolution <= 0 && m_texelsPerUnit <= 0)
 				resolution = 1024;
@@ -8296,12 +8304,15 @@ struct Atlas
 			if (resolution <= 0) {
 				// Estimate resolution based on the mesh surface area and given texel scale.
 				const float texelCount = max(1.0f, meshArea * square(m_texelsPerUnit) / 0.75f); // Assume 75% utilization.
-				resolution = max(1u, nextPowerOfTwo(uint32_t(sqrtf(texelCount))));
+				const float side = sqrtf(texelCount);
+                if (!isFinite(side) || side >= 65536.0f)
+                    throw std::overflow_error("Estimated atlas resolution exceeds integer range");
+                resolution = max(1u, nextPowerOfTwo(uint32_t(side)));
 			}
 			if (m_texelsPerUnit <= 0) {
 				// Estimate a suitable texelsPerUnit to fit the given resolution.
 				const float texelCount = max(1.0f, meshArea / 0.75f); // Assume 75% utilization.
-				m_texelsPerUnit = sqrtf((resolution * resolution) / texelCount);
+				m_texelsPerUnit = sqrtf((float(resolution) * float(resolution)) / texelCount);
 				XA_PRINT("   Estimating texelsPerUnit as %g\n", m_texelsPerUnit);
 			}
 		}
@@ -8346,7 +8357,11 @@ struct Atlas
 			if (extents.x > 0.0f && extents.y > 0.0f) {
 				// Block align: align all chart extents to 4x4 blocks, but taking padding and texel center offset into account.
 				const int blockAlignSizeOffset = options.padding * 2 + 1;
-				int width = ftoi_ceil(extents.x);
+				if (!isFinite(extents.x) || !isFinite(extents.y) ||
+                    double(extents.x) + double(blockAlignSizeOffset) + 4 >= INT_MAX ||
+                    double(extents.y) + double(blockAlignSizeOffset) + 4 >= INT_MAX)
+                    throw std::overflow_error("Chart extent exceeds integer range");
+                int width = ftoi_ceil(extents.x);
 				if (options.blockAlign)
 					width = align(width + blockAlignSizeOffset, 4) - blockAlignSizeOffset;
 				int height = ftoi_ceil(extents.y);
@@ -9608,9 +9623,12 @@ void PackCharts(Atlas *atlas, PackOptions packOptions)
 			atlas->utilization[i] = packAtlas.getUtilization(i);
 	}
 	if (packOptions.createImage) {
-		atlas->image = XA_ALLOC_ARRAY(internal::MemTag::Default, uint32_t, atlas->atlasCount * atlas->width * atlas->height);
+		const size_t pixels = size_t(atlas->width) * atlas->height;
+        if (atlas->atlasCount && pixels > std::numeric_limits<size_t>::max() / sizeof(uint32_t) / atlas->atlasCount)
+            throw std::overflow_error("Atlas image allocation size overflows");
+        atlas->image = XA_ALLOC_ARRAY(internal::MemTag::Default, uint32_t, pixels * atlas->atlasCount);
 		for (uint32_t i = 0; i < atlas->atlasCount; i++)
-			packAtlas.getImages()[i]->copyTo(&atlas->image[atlas->width * atlas->height * i], atlas->width, atlas->height, packOptions.padding);
+			packAtlas.getImages()[i]->copyTo(&atlas->image[pixels * i], atlas->width, atlas->height, packOptions.padding);
 	}
 	XA_PROFILE_PRINT_AND_RESET("   Total: ", packCharts)
 	XA_PROFILE_PRINT_AND_RESET("      Add charts (real): ", packChartsAddCharts)

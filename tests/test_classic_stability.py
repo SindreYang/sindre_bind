@@ -40,7 +40,10 @@ def defects(name):
     if name not in ("instant_meshes","xatlas"):
         return
     # Each case must yield valid arrays or a normal Python exception, not crash.
-    from sindre_bind import xatlas, instant_meshes
+    if name == "xatlas":
+        from sindre_bind import xatlas
+    else:
+        from sindre_bind import instant_meshes
     v=np.vstack((V,[[0.,-1.,0.],[0.,0.,-1.]]))
     cases=[(V,F[:3]),(V,np.vstack((F,F[0]))),
            (v,np.vstack((F,[[0,1,4],[0,1,5]]))),

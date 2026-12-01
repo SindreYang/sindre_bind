@@ -26,6 +26,8 @@ with tarfile.open(archives[0]) as archive:
                      "src/instant_meshes/vendor/external/instant-meshes/src/batch.cpp",
                      "src/instant_meshes/vendor/external/oneTBB/CMakeLists.txt",
                      "src/instant_meshes/vendor/external/oneTBB/LICENSE.txt",
+                     "src/instant_meshes/vendor/external/eigen/Eigen/Core",
+                     "src/instant_meshes/vendor/external/eigen/COPYING.MPL2",
                      "src/lkh/vendor/SRC/LKHmain.c"]
     missing = [p for p in required if not any(n.endswith('/' + p) for n in names)]
     if invalid or missing:

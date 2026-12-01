@@ -74,3 +74,7 @@ oneTBB 上游不支持静态构建，改为动态运行库随 wheel 安装（Lin
 ## oneTBB 迁移的实际 CI 修复
 
 旧 PSS 稳定排序依赖已移除的 tbb::task，替换为其原有回退路径 std::stable_sort，保留相等键顺序，非确定性路径继续使用 tbb::parallel_sort。不重写几何算法，不降低 C++ 标准。确定性排序可能比原并行 PSS 慢，必须进行同机基准评估。Windows 不再删除只读 Git pack，固定 oneTBB 在 scratch 工作目录 checkout 后仅复制源文件（不复制 .git）。独立上游基线与单独 LKH 矩阵改为手动触发，PR 自动验证仍包含六个四库联合构建、Clang、全量 sanitizer、源码归档重建。此修改尚待 CI 验证。
+
+## C++20 回归修复（实际联合 CI）
+
+修复 Optimizer lambda 中构造参数遮蔽成员的错误（this->mRes）；Instant Meshes 使用 Eigen 3.4.0 固定源码 3147391d946bb4b6c68edd901f2add6ac1f31f8c，替换旧 NanoGUI Eigen，不恢复被删除的 STL 接口。C++20 guard 不误判纯 C 翻译单元，MeshFix 显式要求 cxx_std_20。xatlas 异常输入测试不再导入未启用的 Instant Meshes。独立 xatlas 整数安全补丁同步纳入本 PR。源码归档要求新 Eigen 的头文件及许可。所有改动需重新经过实际 CI；DenseCRF Eigen 暂不更改，若实际构建发现兼容问题再按模块修复。

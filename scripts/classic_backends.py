@@ -247,6 +247,17 @@ def patch_instant_cxx20(vendor, scratch):
     shutil.copytree(tbb_checkout, tbb, ignore=shutil.ignore_patterns(".git"))
     # Avoid stale duplicate legacy TBB headers in the native include path.
     shutil.rmtree(root / "ext/tbb")
+    # Eigen 3.4 is C++20-compatible without restoring removed std::binders.
+    eigen_checkout = scratch / "eigen-source"
+    eigen = vendor / "external/eigen"
+    run("git", "clone", "--no-checkout", "https://github.com/eigen-mirror/eigen.git", str(eigen_checkout))
+    run("git", "checkout", "--detach", "3147391d946bb4b6c68edd901f2add6ac1f31f8c", cwd=eigen_checkout)
+    shutil.copytree(eigen_checkout / "Eigen", eigen / "Eigen")
+    shutil.copytree(eigen_checkout / "unsupported", eigen / "unsupported")
+    for license_file in eigen_checkout.glob("COPYING.*"):
+        shutil.copy2(license_file, eigen / license_file.name)
+    # No GUI code is compiled and the old NanoGUI Eigen is not on the include path.
+    shutil.rmtree(root / "ext/nanogui/ext/eigen")
     p = root / "src/common.h"
     replace(p, "#include <tbb/tbb.h>",
         "#include <tbb/tbb.h>\n#include <tbb/global_control.h>\n#include <tbb/parallel_invoke.h>\n#include <memory>\n#include <exception>")
@@ -296,7 +307,7 @@ def patch_instant_cxx20(vendor, scratch):
         """    mThread = std::thread([this] {
         try { run(); }
         catch (...) {
-            std::lock_guard<ordered_lock> lock(mRes.mutex());
+            std::lock_guard<ordered_lock> lock(this->mRes.mutex());
             mFailure = std::current_exception();
             mRunning = false;
             mOptimizePositions = mOptimizeOrientations = false;
@@ -356,7 +367,7 @@ set(BUILD_SHARED_LIBS ON)
 add_subdirectory(external/oneTBB EXCLUDE_FROM_ALL)
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/src
-  ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/nanogui/ext/eigen
+  ${CMAKE_CURRENT_SOURCE_DIR}/external/eigen
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/dset
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/pss
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/ext/pcg32
@@ -373,6 +384,8 @@ if(MSVC)
 endif()
 install(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)
 install(FILES external/oneTBB/LICENSE.txt DESTINATION sindre_bind/licenses/oneTBB)
+file(GLOB EIGEN_LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/external/eigen/COPYING.*")
+install(FILES ${EIGEN_LICENSES} DESTINATION sindre_bind/licenses/eigen)
 if(WIN32)
   install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind)
 else()

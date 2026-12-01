@@ -156,6 +156,17 @@ void Atlas::addUvMesh(ContiguousArray<float> const&            uvs,
 
 void Atlas::generate(xatlas::ChartOptions const& chartOptions, xatlas::PackOptions const& packOptions, bool verbose)
 {
+    // The upstream packer uses 32-bit dimensions, pixel counts and signed coordinates.
+    const uint64_t padded = uint64_t(packOptions.resolution) + 2ULL * packOptions.padding;
+    if (padded > 65535 || packOptions.maxChartSize > 65535 ||
+        !std::isfinite(packOptions.texelsPerUnit) || packOptions.texelsPerUnit < 0)
+        throw std::invalid_argument("Invalid atlas packing options");
+    const float weights[] = {chartOptions.maxChartArea, chartOptions.maxBoundaryLength,
+        chartOptions.normalDeviationWeight, chartOptions.roundnessWeight,
+        chartOptions.straightnessWeight, chartOptions.normalSeamWeight,
+        chartOptions.textureSeamWeight, chartOptions.maxCost};
+    for (float weight : weights)
+        if (!std::isfinite(weight)) throw std::invalid_argument("Non-finite chart option");
     xatlas::Generate(m_atlas, chartOptions, packOptions);
 
     if (verbose && m_atlas->atlasCount && m_atlas->utilization)
@@ -216,6 +227,7 @@ VertexAssignment Atlas::getMeshVertexAssignment(std::uint32_t meshIndex) const
 
     auto const& mesh = m_atlas->meshes[meshIndex];
 
+    if (mesh.vertexCount && !mesh.vertexArray) throw std::runtime_error("Atlas vertices unavailable");
     py::array_t<std::uint32_t> atlasIndex(py::array::ShapeContainer{mesh.vertexCount});
     py::array_t<std::uint32_t> chartIndex(py::array::ShapeContainer{mesh.vertexCount});
     auto atlasIndex_ = atlasIndex.mutable_unchecked<1>();
@@ -250,7 +262,9 @@ Chart Atlas::getMeshChart(std::uint32_t meshIndex, std::uint32_t chartIndex) con
     if (chartIndex >= mesh.chartCount)
         throw std::out_of_range("Chart index " + std::to_string(chartIndex) + " out of bounds for mesh with " + std::to_string(mesh.chartCount) + " charts.");
 
+    if (!mesh.chartArray) throw std::runtime_error("Atlas charts unavailable");
     xatlas::Chart& chart = mesh.chartArray[chartIndex];
+    if (chart.faceCount && !chart.faceArray) throw std::runtime_error("Atlas chart faces unavailable");
     py::array_t<std::uint32_t> faces(py::array::ShapeContainer{chart.faceCount});
     auto                       faces_ = faces.mutable_unchecked<1>();
     for (size_t i = 0; i < static_cast<size_t>(chart.faceCount); ++i)
@@ -274,6 +288,7 @@ float Atlas::getUtilization(std::uint32_t index) const
         throw std::out_of_range("Atlas index " + std::to_string(index) + " out of bounds.");
     }
 
+    if (!m_atlas->utilization) throw std::runtime_error("Atlas utilization unavailable");
     return m_atlas->utilization[index];
 }
 
@@ -307,13 +322,16 @@ py::array_t<std::uint8_t> Atlas::getChartImage(std::uint32_t index) const
     // Fill an image with the chart colors
     py::array_t<std::uint8_t> image(py::array::ShapeContainer{ m_atlas->height, m_atlas->width, 3U });
 
-    size_t offset = static_cast<size_t>(m_atlas->width) * m_atlas->height * index;
+    const size_t pixels = static_cast<size_t>(m_atlas->width) * m_atlas->height;
+    if (pixels > std::numeric_limits<size_t>::max() / sizeof(uint32_t) / m_atlas->atlasCount)
+        throw std::overflow_error("Atlas image size overflows");
+    size_t offset = pixels * index;
     auto image_ = image.mutable_unchecked<3>();
     for (uint32_t y = 0; y < m_atlas->height; ++y)
     {
         for (uint32_t x = 0; x < m_atlas->width; ++x)
         {
-            uint32_t const data = m_atlas->image[x + y * m_atlas->width + offset];
+            uint32_t const data = m_atlas->image[size_t(x) + size_t(y) * m_atlas->width + offset];
 
             if (data == 0)
             {
