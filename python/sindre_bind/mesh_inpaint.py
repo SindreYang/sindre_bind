@@ -55,3 +55,90 @@ def inpaint_vertex_colors(texture,mask,vertices,uv,faces,uv_faces,*,method="forw
 
 inpaint_features=inpaint_vertex_attributes
 propagate_attributes=inpaint_vertex_attributes
+
+def inpaint_face_attributes(vertices, faces, attributes, known, *, method="forward", iterations=None):
+    """按共享边传播三角面的连续属性。
+
+    Args:
+        vertices: 顶点坐标 (N,3)。
+        faces: 三角面索引 (M,3)。
+        attributes: 面属性 (M,) 或 (M,C)。
+        known: 已知面掩码 (M,)。
+        method: forward 或 smooth。
+        iterations: 可选平滑次数。
+
+    Returns:
+        补全属性与状态。状态 0 未补全、1 原始已知、2 推断。
+    """
+    a=_values(attributes)
+    scalar=a.ndim==1
+    if scalar:
+        a=a[:,None]
+    v,m=_native.inpaint(_values(vertices),_indices(faces),a,_mask(known),
+                        _iterations(method,iterations),True)
+    return (v[:,0] if scalar else v),m
+
+
+def inpaint_labels(vertices, faces, labels, known, *, domain="vertex", unknown=-1):
+    """通过距离加权投票传播离散标签，保持 int64 精度。
+
+    Args:
+        vertices: 顶点坐标 (N,3)。
+        faces: 三角面索引 (M,3)。
+        labels: 顶点或面的整数标签。
+        known: 原始已知标签掩码。
+        domain: vertex 或 face。
+        unknown: 未观测连通分量的默认标签。
+
+    Returns:
+        标签数组与状态。投票平局选择较小标签，已知标签不修改。
+    """
+    if domain not in ("vertex","face"):
+        raise ValueError("domain must be vertex or face")
+    labels=np.asarray(labels)
+    if labels.dtype.kind not in "iub" or labels.ndim!=1:
+        raise ValueError("labels must be a one-dimensional integer array")
+    if labels.dtype.kind=="u" and labels.size and int(labels.max())>np.iinfo(np.int64).max:
+        raise ValueError("labels exceed int64 range")
+    if not isinstance(unknown,(int,np.integer)) or not np.iinfo(np.int64).min<=int(unknown)<=np.iinfo(np.int64).max:
+        raise ValueError("unknown must be an int64 integer")
+    return _native.inpaint_labels(_values(vertices),_indices(faces),
+        np.require(labels,dtype=np.int64,requirements=["C","A"]),_mask(known),
+        int(unknown),domain=="face")
+
+
+def inpaint_probabilities(vertices, faces, probabilities, known, *, domain="vertex",
+                          method="forward", iterations=None):
+    """补全并归一化多类别概率；未观测连通分量保持零。
+
+    Args:
+        vertices: 顶点坐标 (N,3)。
+        faces: 三角面索引 (M,3)。
+        probabilities: 非负类别概率 (K,C)，已知行总和必须大于零。
+        known: 已知行掩码 (K,)。
+        domain: vertex 或 face。
+        method: forward 或 smooth。
+        iterations: 可选平滑次数。
+
+    Returns:
+        float32 概率与状态；有效行的类别概率之和为 1。
+    """
+    p=_values(probabilities)
+    mask=_mask(known)
+    if p.ndim!=2 or p.shape[1]==0 or mask.shape!=(len(p),):
+        raise ValueError("invalid probability or mask shape")
+    if domain not in ("vertex","face"):
+        raise ValueError("domain must be vertex or face")
+    seed=p[mask!=0]
+    if not np.isfinite(seed).all() or (seed<0).any():
+        raise ValueError("known probabilities must be finite and nonnegative")
+    totals=seed.sum(axis=1,dtype=np.float64)
+    if (totals<=0).any():
+        raise ValueError("known probability sums must be positive")
+    normalized=np.zeros_like(p)
+    normalized[mask!=0]=seed/totals[:,None]
+    out,status=_native.inpaint(_values(vertices),_indices(faces),normalized,mask,
+                               _iterations(method,iterations),domain=="face")
+    sums=out.sum(axis=1,dtype=np.float64)
+    np.divide(out,sums[:,None],out=out,where=sums[:,None]>0)
+    return out,status
