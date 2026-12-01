@@ -170,3 +170,34 @@ def test_render_multiview():
     np.testing.assert_array_equal(first.face_id,r.rasterize(V,F,21,17).face_id)
     with pytest.raises(StopIteration):
         next(views)
+
+def test_uv_bake_separate_indices():
+    uv=np.array([[0,0],[1,0],[0,1],[1,1]],float)
+    f=np.array([[0,1,2],[1,3,2]],np.int64)
+    uf=np.array([[2,3,0],[3,1,0]],np.int64)
+    a=np.array([10,20,30,40],float)
+    image,mask=r.bake_attributes(uv,uf,f,a,5,5)
+    assert mask.all()
+    np.testing.assert_allclose([image[0,0],image[0,4],image[4,0],image[4,4]],[10,20,30,40])
+    colors=np.tile(a[:,None],(1,3))
+    tex,m=r.bake_texture(uv,uf,f,colors,5,5)
+    np.testing.assert_allclose(tex[...,0],image)
+    np.testing.assert_array_equal(m,mask)
+
+def test_bake_uncovered_and_overlap():
+    uv=np.array([[0,0],[1,0],[0,1]],float)
+    f=np.array([[0,1,2],[3,4,5]],np.int64)
+    uf=np.repeat(F,2,axis=0)
+    a=np.array([1,1,1,9,9,9])
+    im,mask=r.bake_attributes(uv,uf,f,a,9,9,background=-2)
+    assert np.all(im[mask]==1)
+    assert np.all(im[~mask]==-2)
+    assert not mask[0,8]
+    with pytest.raises(ValueError): r.bake_attributes(uv,uf[:1],f,a,9,9)
+
+def test_rasterize_batch():
+    outside=V.copy();outside[:,0]+=5
+    results=r.rasterize_batch(iter([V,outside]),F,11,13)
+    assert next(results).mask.any()
+    assert not next(results).mask.any()
+    with pytest.raises(StopIteration): next(results)
