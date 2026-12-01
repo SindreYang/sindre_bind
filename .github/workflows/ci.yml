@@ -149,6 +149,8 @@ jobs:
   ubuntu22-runtime:
     name: Ubuntu 22.04 wheel runtime (Python ${{ matrix.python }})
     needs: wheels
+    # A Windows matrix failure must not hide the Linux runtime result.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     strategy:

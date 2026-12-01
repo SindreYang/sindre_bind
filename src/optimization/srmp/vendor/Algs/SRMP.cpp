@@ -62,9 +62,8 @@ double Energy::InitSRMP(Sequence& seq, Options& options)
 	}
 
 	SortSequence(seq, options);
-	// use Factor::rep for storing order (temporarily)
-	seq.arr[0].A->rep = NULL;
-	for (t=1; t<separator_num; t++) seq.arr[t].A->rep = seq.arr[t-1].A->rep+1;
+	// Store actual integer ranks, avoiding null-pointer arithmetic.
+	for (t=0; t<separator_num; t++) seq.arr[t].A->srmp_order = t;
 
 	seq.arity_max = 0;
 	seq.K_max = 0;
@@ -123,7 +122,7 @@ double Energy::InitSRMP(Sequence& seq, Options& options)
 		{
 			for (e=((NonSingletonFactor*)A)->first_out; e; e=e->next_out)
 			{
-				if (e->B->rep > A->rep) w_forward_out += default_weight;
+				if (e->B->srmp_order > A->srmp_order) w_forward_out += default_weight;
 				else                    w_backward_out += default_weight;
 			}
 		}

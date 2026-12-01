@@ -204,6 +204,7 @@ public:
 		int K;
 		double* data; // the meaning of 'data' depends on the type
 		double* rep; // this var can be used arbitrarily by different methods. E.g. MPLP uses it to store reparameterization for separators.
+		int srmp_order; // sequence rank during InitSRMP; never encode ranks as pointers
 
 		// flags
 		unsigned int is_unsorted : 1; // if is_unsorted==1 then nodes+arity contains a sorted list of nodes (if arity > 1)
