@@ -1,3 +1,4 @@
+"""MMGS 曲面重网格化、特征约束和低内存安全测试。"""
 import numpy as np
 import pytest
 from sindre_bind import mmgs
@@ -5,6 +6,11 @@ from sindre_bind import mmgs
 
 @pytest.fixture
 def patch():
+    """生成规则平面三角网格。
+    
+    Returns:
+        顶点和三角面数组。
+    """
     n=9
     x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
     v=np.column_stack((x.ravel(),y.ravel(),np.zeros(n*n)))
@@ -14,6 +20,12 @@ def patch():
 
 
 def check_result(v,f):
+    """检查输出数组、有限坐标与索引。
+    
+    Args:
+        v: 顶点数组。
+        f: 三角面数组。
+    """
     assert v.ndim==f.ndim==2 and v.shape[1]==f.shape[1]==3
     assert len(v)>0 and len(f)>0 and np.isfinite(v).all()
     assert f.min()>=0 and f.max()<len(v)
@@ -21,6 +33,11 @@ def check_result(v,f):
 
 
 def test_remesh_and_fixed_corner(patch):
+    """验证重网格化和固定顶点。
+    
+    Args:
+        patch: 平面测试网格。
+    """
     v,f=patch
     before=v.copy(),f.copy()
     a,b=mmgs.remesh(v,f,hmin=.06,hmax=.25,hausd=.005,
@@ -33,6 +50,12 @@ def test_remesh_and_fixed_corner(patch):
 
 @pytest.mark.parametrize("tensor",[False,True])
 def test_metric(patch,tensor):
+    """验证标量及张量度量场。
+    
+    Args:
+        patch: 平面测试网格。
+        tensor: 是否使用张量度量。
+    """
     v,f=patch
     metric=np.tile([100.,0.,0.,25.,0.,100.],(len(v),1)) if tensor else np.full(len(v),.15)
     a,b=mmgs.remesh(v,f,metric=metric,hmin=.04,hmax=.3,hausd=.005)
@@ -41,6 +64,12 @@ def test_metric(patch,tensor):
 
 @pytest.mark.parametrize("kind",["index","float_index","duplicate","nan","edge","tensor","size","bounds"])
 def test_bad_input(patch,kind):
+    """验证异常输入正常报错。
+    
+    Args:
+        patch: 平面测试网格。
+        kind: 非法输入类型。
+    """
     v,f=patch;kw={}
     if kind=="index": f[0,0]=2**32
     elif kind=="float_index": f=f.astype(float)
@@ -55,6 +84,7 @@ def test_bad_input(patch,kind):
 
 
 def test_repeat_and_host_signal_in_subprocess():
+    """隔离验证重复调用及宿主信号处理器。"""
     import subprocess,sys
     code = """
 import numpy as np, signal, os
@@ -80,6 +110,11 @@ print("MMGS_REPEAT_OK")
 
 
 def test_sharp_fold_preserves_ridge(patch):
+    """验证折面锐边保留。
+    
+    Args:
+        patch: 平面测试网格。
+    """
     v,f=patch
     # Two planar half patches meeting at a sharp ridge along x=.5.
     v[:,2]=np.abs(v[:,0]-.5)
@@ -96,6 +131,12 @@ def test_sharp_fold_preserves_ridge(patch):
 
 @pytest.mark.parametrize("scenario",["degenerate","grid","threads"])
 def test_stress_subprocess(scenario,capsys):
+    """隔离执行异常网格、规模或多线程压力测试。
+    
+    Args:
+        scenario: 压力测试场景。
+        capsys: pytest 输出捕获工具。
+    """
     import os,subprocess,sys
     code = r"""
 import json, os, sys, time
@@ -173,6 +214,12 @@ print("MMGS_STRESS "+json.dumps(report),flush=True)
 
 @pytest.mark.parametrize("budget",[64,96])
 def test_low_memory_refinement_subprocess(budget,capsys):
+    """验证低内存安全退出及后续恢复。
+    
+    Args:
+        budget: 内存预算，MB。
+        capsys: pytest 输出捕获工具。
+    """
     import subprocess,sys
     code=r"""
 import sys
