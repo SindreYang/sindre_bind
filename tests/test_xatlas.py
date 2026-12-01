@@ -28,3 +28,31 @@ def test_atlas_lifecycle():
     a.generate()
     assert np.isfinite(a.get_mesh(0)[2]).all()
     assert np.isfinite(uv).all()
+
+@pytest.mark.parametrize("field,value", [
+    ("resolution", 2**32-1), ("padding", 2**31), ("max_chart_size", 2**32-1),
+    ("texels_per_unit", float("nan")), ("texels_per_unit", float("inf")),
+    ("texels_per_unit", -1.0),
+])
+def test_invalid_pack_options(field,value):
+    a=xatlas.Atlas()
+    a.add_mesh(V,F)
+    p=xatlas.PackOptions()
+    setattr(p,field,value)
+    with pytest.raises(ValueError):
+        a.generate(pack_options=p)
+    # Invalid options must not destroy the existing object or poison the next run.
+    a.generate()
+    assert np.isfinite(a.get_mesh(0)[2]).all()
+
+def test_chart_image_repeated():
+    a=xatlas.Atlas()
+    a.add_mesh(V,F)
+    p=xatlas.PackOptions()
+    p.resolution=64
+    p.create_image=True
+    for _ in range(3):
+        a.generate(pack_options=p)
+        image=a.get_chart_image(0)
+        assert image.shape==(a.height,a.width,3) and image.dtype==np.uint8
+        assert np.isfinite(a.get_utilization(0))
