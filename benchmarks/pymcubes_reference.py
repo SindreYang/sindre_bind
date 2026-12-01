@@ -24,6 +24,16 @@ def main():
             volume=rng.standard_normal(shape).astype(dtype)
             compare(volume,.15)
             compare(volume[:,::-1,:],-.1)
+    # Gaussian and constrained smoothing are optional SciPy-based extensions.
+    # Compare nonconstant fields, including a thin structure.
+    for shape in ((15,17),(15,17,19)):
+        a=np.zeros(shape,dtype=bool)
+        a[tuple(slice(3,-3) for _ in shape)]=True
+        a[tuple(slice(1,2) if i==0 else slice(4,-4) for i in range(len(shape)))]=True
+        np.testing.assert_allclose(native.smooth_gaussian(a,1.25),
+                                   upstream.smooth_gaussian(a,1.25),atol=1e-14,rtol=1e-14)
+        np.testing.assert_allclose(native.smooth_constrained(a,max_iters=30,rel_tol=0),
+                                   upstream.smooth_constrained(a,max_iters=30,rel_tol=0),atol=1e-10,rtol=1e-10)
     reports=[]
     for size in (128,256):
         x,y,z=np.ogrid[-1:1:complex(0,size),-1:1:complex(0,size),-1:1:complex(0,size)]
