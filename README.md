@@ -7,7 +7,7 @@ Python 与 C++ 混合工具库，提供网格修复、图割优化和经过认�
 
 ## 开发原则
 
-C++20、Clang 优先开发、稳定与不崩溃优先；算法正确性和原生进程安全是验收门槛。正式发布按平台固定工具链。全库必要注释使用中文，公开 Python API（包括原生导出）采用 Google 风格中文文档字符串。详见 [项目开发原则](docs/design-principles.md) 和 [注释规范](docs/comment-style.md)。
+C++20、Clang 优先开发、稳定与不崩溃优先；算法正确性和原生进程安全是验收门槛。正式发布按平台固定工具链。全库自行维护且支持注释的文件必须有中文文件头；所有具名函数和类（含私有及内部实现）必须有 Google 风格中文文档，Python 原生导出也必须提供中文运行时 docstring。详见 [项目开发原则](docs/design-principles.md) 和 [注释规范](docs/comment-style.md)。
 
 ## 安装
 
