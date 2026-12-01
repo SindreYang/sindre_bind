@@ -17,7 +17,11 @@ def _scipy():
 
 
 def _binary(volume):
-    """校验并生成二值掩码；严格接受 0/1。"""
+    """校验并生成二值掩码。
+
+    Args:
+        volume: 二维或三维二值输入。
+    """
     a=np.asarray(volume)
     if a.ndim not in (2,3) or min(a.shape)<1 or a.dtype.kind not in "biuf":
         raise ValueError("volume must be a nonempty 2D or 3D binary array")
@@ -27,7 +31,12 @@ def _binary(volume):
 
 
 def _distance(mask, ndi):
-    """计算内正外负的体素距离场，常量场保持常量。"""
+    """计算内正外负的体素距离场，常量场保持常量。
+
+    Args:
+        mask: 二值掩码。
+        ndi: SciPy ndimage 模块。
+    """
     if not mask.any():
         return np.full(mask.shape,-.5,dtype=np.float64)
     if mask.all():
@@ -83,7 +92,12 @@ def smooth_gaussian(volume, sigma=3):
 
 
 def _quadratic(band, sparse):
-    """向量化构造上游二阶差分矩阵的 D.T @ D。"""
+    """向量化构造二阶差分矩阵的 D.T @ D。
+
+    Args:
+        band: 窄带掩码。
+        sparse: SciPy sparse 模块。
+    """
     coords=np.nonzero(band)
     n=len(coords[0])
     ids=np.arange(n,dtype=np.int32)

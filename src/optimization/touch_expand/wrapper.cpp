@@ -1,3 +1,4 @@
+// TouchExpand 三维窄带图割原生绑定，支持完整图比较。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <algorithm>
@@ -8,6 +9,25 @@
 namespace py=pybind11;
 using Arr=py::array_t<short,py::array::c_style>;
 using Seed=py::array_t<unsigned char,py::array::c_style>;
+// 执行三维窄带或完整图割并计算原始能量。
+//
+// Args:
+//     t: 连续三维 int16 端点代价，正值倾向 1。
+//     seed: 连续三维 uint8 二值种子。
+//     smooth: 非负平滑代价。
+//     neigh: 6、14、18 或 26 邻域。
+//     dilation: 1 至 100 扩张步长。
+//     full: 是否激活完整网格。
+//
+// Returns:
+//     标签、原始割能量和活跃节点数。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//
+// Notes:
+//     求解阶段释放 GIL；源标签为 1。
 static py::tuple solve(const Arr& t,const Seed& seed,double smooth,int neigh,int dilation,bool full){
     if(t.ndim()!=3||t.size()<1||t.size()>10000000||seed.ndim()!=3||seed.size()<1||
        !std::isfinite(smooth)||smooth<0||smooth>32767||dilation<1||dilation>100||
@@ -51,4 +71,24 @@ static py::tuple solve(const Arr& t,const Seed& seed,double smooth,int neigh,int
     }
     return py::make_tuple(labels,energy,active);
 }
-PYBIND11_MODULE(_touch_expand,m){m.def("solve",&solve);}
+PYBIND11_MODULE(_touch_expand,m){
+    m.doc()="TouchExpand 三维窄带图割原生绑定，支持完整图比较。";
+    m.def("solve",&solve, py::arg("t"), py::arg("seed"), py::arg("smooth"), py::arg("neigh"), py::arg("dilation"), py::arg("full"), R"doc(执行三维窄带或完整图割并计算原始能量。
+
+Args:
+    t: 连续三维 int16 端点代价，正值倾向 1。
+    seed: 连续三维 uint8 二值种子。
+    smooth: 非负平滑代价。
+    neigh: 6、14、18 或 26 邻域。
+    dilation: 1 至 100 扩张步长。
+    full: 是否激活完整网格。
+
+Returns:
+    标签、原始割能量和活跃节点数。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+
+Notes:
+    求解阶段释放 GIL；源标签为 1。)doc");}

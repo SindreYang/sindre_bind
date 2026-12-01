@@ -1,3 +1,4 @@
+"""CPU 几何模块功能与异常边界回归测试。"""
 import numpy as np
 import pytest
 from sindre_bind import rasterizer as r
@@ -6,6 +7,8 @@ V=np.array([[-1,-1,0,1],[1,-1,0,1],[-1,1,0,1]],np.float64)
 F=np.array([[0,1,2]],np.int64)
 
 def test_triangle():
+    """检查三角面覆盖和重心坐标。
+    """
     result=r.rasterize(V,F,5,5)
     assert result.face_id[0,0]==0
     assert result.face_id[4,4]==-1
@@ -16,6 +19,8 @@ def test_triangle():
     assert np.isclose(r.interpolate(result,F,[0,4,8])[1,1],3)
 
 def test_depth_and_ties():
+    """检查深度遮挡及平局规则。
+    """
     v=np.vstack([V,V,V])
     v[:3,2]=.5; v[3:6,2]=-.5; v[6:,2]=-.5
     f=np.arange(9).reshape(3,3)
@@ -24,17 +29,23 @@ def test_depth_and_ties():
     assert np.allclose(result.depth[result.mask],.25)
 
 def test_perspective():
+    """验证透视校正插值。
+    """
     v=V.copy(); v[1]*=2
     result=r.rasterize(v,F,5,5)
     np.testing.assert_allclose(result.barycentric[1,1],np.array([.5,.125,.25])/.875,rtol=1e-6)
 
 def test_degenerate_and_offscreen():
+    """验证退化面和屏幕外三角面。
+    """
     v=V.copy(); v[:,:2]+=10
     assert not r.rasterize(v,F,20,20).mask.any()
     assert not r.rasterize(V,[[0,0,0]],20,20).mask.any()
     assert not r.rasterize(V,np.empty((0,3),int),20,20).mask.any()
 
 def test_parallel_deterministic():
+    """比较不同线程数的确定性输出。
+    """
     # Distinct duplicate faces force the parallel path and exercise depth ties.
     f=np.repeat(F,150,axis=0)
     a=r.rasterize(V,f,256,256,threads=1)
@@ -44,6 +55,8 @@ def test_parallel_deterministic():
     np.testing.assert_array_equal(a.depth,b.depth)
 
 def test_invalid():
+    """验证非法数据被明确拒绝。
+    """
     for f in ([[0,-1,2]],[[0,1,3]]):
         with pytest.raises(ValueError): r.rasterize(V,f,20,20)
     with pytest.raises(ValueError): r.rasterize(V,F,100,100,max_pixels=5)
@@ -51,6 +64,8 @@ def test_invalid():
     with pytest.raises(ValueError): r.rasterize(v,F,20,20)
 
 def test_reference_random_triangle():
+    """对照随机三角面的解析重心坐标。
+    """
     rng=np.random.default_rng(4)
     for _ in range(20):
         v=np.column_stack((rng.uniform(-1,1,(3,2)),np.zeros(3),np.ones(3)))
@@ -67,6 +82,8 @@ def test_reference_random_triangle():
                     assert r0.face_id[y,x]==-1
 
 def test_labels_and_texture():
+    """检查离散标签和纹理采样。
+    """
     result=r.rasterize(V,F,5,5)
     labels=r.render_labels(result,F,[10,20,30])
     assert labels[0,0]==10 and labels[4,4]==-1
@@ -77,6 +94,8 @@ def test_labels_and_texture():
     np.testing.assert_allclose(image[0,4],tex[1,1])
 
 def test_native_malformed_subprocess():
+    """在独立进程验证非法原生输入不导致崩溃。
+    """
     import subprocess,sys
     subprocess.run([sys.executable,"-c", """
 import numpy as np
@@ -90,6 +109,11 @@ for f in (np.array([[0,1,3]],np.int64),np.array([[0,-1,2]],np.int64),np.array([0
 
 @pytest.mark.parametrize("behind_w",[-.5,0.0])
 def test_camera_crossing_original_barycentrics(behind_w):
+    """验证相机平面裁剪保留原始三角面重心映射。
+
+    Args:
+        behind_w: 相机平面后方顶点的齐次坐标 w。
+    """
     v=np.array([[-.8,-.7,0,1],[.8,-.7,0,1],[0,.5,-1,behind_w]],float)
     out=r.rasterize(v,F,65,65)
     assert out.mask.sum()>30
@@ -105,10 +129,14 @@ def test_camera_crossing_original_barycentrics(behind_w):
     assert np.all(out.face_id[out.mask]==0)
 
 def test_behind_camera():
+    """验证相机背面三角面不产生像素。
+    """
     v=V.copy(); v[:,3]=-1
     assert not r.rasterize(v,F,20,20).mask.any()
 
 def test_project_to_mesh_constant_and_unobserved():
+    """检查常量特征反投影与未观测顶点。
+    """
     result=r.rasterize(V,F,31,19)
     image=np.full((19,31,4),[1,2,3,4],dtype=np.float32)
     image[~result.mask]=np.nan
@@ -119,6 +147,8 @@ def test_project_to_mesh_constant_and_unobserved():
     assert np.isclose(w.sum(),result.mask.sum())
 
 def test_project_to_mesh_reference():
+    """对照反投影权重与属性累积。
+    """
     rng=np.random.default_rng(18)
     result=r.rasterize(V,F,17,21)
     image=rng.random((21,17,7),dtype=np.float32)
@@ -133,6 +163,8 @@ def test_project_to_mesh_reference():
     np.testing.assert_allclose(a,expected_a,rtol=1e-12,atol=1e-12)
 
 def test_fuse_multiview_streaming():
+    """验证多视图逐次融合和加权结果。
+    """
     result=r.rasterize(V,F,11,13)
     images=(np.full((13,11),v,dtype=np.float32) for v in (2,6))
     views=((result,im,np.full((13,11),c,dtype=np.float32))
@@ -143,6 +175,8 @@ def test_fuse_multiview_streaming():
     assert np.isclose(w.sum(),4*result.mask.sum())
 
 def test_project_invalid_inputs():
+    """验证反投影非法输入检查。
+    """
     result=r.rasterize(V,F,9,9)
     image=np.ones((9,9),np.float32)
     with pytest.raises(ValueError):
@@ -163,6 +197,8 @@ def test_project_invalid_inputs():
         r.project_to_mesh(bad,F,image,3)
 
 def test_render_multiview():
+    """验证逐相机生成光栅化结果。
+    """
     m=np.eye(4); moved=m.copy(); moved[0,3]=5
     views=r.render_multiview(V[:,:3],F,iter([m,moved]),21,17)
     first=next(views); second=next(views)
@@ -172,6 +208,8 @@ def test_render_multiview():
         next(views)
 
 def test_uv_bake_separate_indices():
+    """验证独立 UV 索引烘焙。
+    """
     uv=np.array([[0,0],[1,0],[0,1],[1,1]],float)
     f=np.array([[0,1,2],[1,3,2]],np.int64)
     uf=np.array([[2,3,0],[3,1,0]],np.int64)
@@ -185,6 +223,8 @@ def test_uv_bake_separate_indices():
     np.testing.assert_array_equal(m,mask)
 
 def test_bake_uncovered_and_overlap():
+    """检查 UV 重叠及未覆盖区域。
+    """
     uv=np.array([[0,0],[1,0],[0,1]],float)
     f=np.array([[0,1,2],[3,4,5]],np.int64)
     uf=np.repeat(F,2,axis=0)
@@ -196,6 +236,8 @@ def test_bake_uncovered_and_overlap():
     with pytest.raises(ValueError): r.bake_attributes(uv,uf[:1],f,a,9,9)
 
 def test_rasterize_batch():
+    """验证逐批光栅化。
+    """
     outside=V.copy();outside[:,0]+=5
     results=r.rasterize_batch(iter([V,outside]),F,11,13)
     assert next(results).mask.any()

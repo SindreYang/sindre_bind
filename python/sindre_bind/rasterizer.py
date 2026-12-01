@@ -4,6 +4,11 @@ import numpy as np
 from . import _rasterizer
 
 def _faces(faces):
+    """验证三角面数组并转换为连续 int64。
+
+    Args:
+        faces: 三角面索引 (M,3)。
+    """
     f=np.asarray(faces)
     if f.dtype.kind not in "iu" or f.ndim!=2 or f.shape[1]!=3:
         raise ValueError("faces must be an integer (M,3) array")
@@ -47,7 +52,11 @@ def rasterize(clip_vertices,faces,width,height,*,threads=0,max_pixels=16777216):
     return RasterResult(*_rasterizer.rasterize(np.require(v,dtype=np.float64,requirements=["C","A"]),_faces(faces),width,height,threads,max_pixels))
 
 def get_visible_faces(result):
-    """返回至少覆盖一个有效像素的原始面索引。"""
+    """返回覆盖至少一个有效像素的面索引。
+
+    Args:
+        result: 光栅化结果。
+    """
     return np.unique(result.face_id[result.mask])
 
 def get_visible_vertices(result,faces):
@@ -106,13 +115,25 @@ def interpolate(result,faces,attributes,*,background=0,max_output_bytes=10737418
     return out[...,0] if scalar else out
 
 def render_depth(result):
-    """返回归一化深度图，背景为 inf。"""
+    """返回归一化深度图，背景为 inf。
+
+    Args:
+        result: 光栅化结果。
+    """
     return result.depth
 def render_mask(result):
-    """返回有效像素掩码。"""
+    """返回有效像素掩码。
+
+    Args:
+        result: 光栅化结果。
+    """
     return result.mask
 def render_face_id(result):
-    """返回原始三角面索引图。"""
+    """返回原始三角面索引图。
+
+    Args:
+        result: 光栅化结果。
+    """
     return result.face_id
 render_attributes=interpolate
 render_position=interpolate
@@ -205,7 +226,16 @@ def render_texture(result,uv_faces,uv,texture,*,background=0):
     return out
 
 def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_bytes):
-    """验证反投影输入，调用原生连续属性累积器。"""
+    """验证输入并调用原生连续属性累积器。
+
+    Args:
+        result: 光栅化结果。
+        faces: 原始三角面。
+        image: 二维特征图。
+        vertex_count: 原始顶点数。
+        confidence: 像素权重或 None。
+        max_output_bytes: 累积数组字节预算。
+    """
     ids=np.asarray(result.face_id)
     bary=np.asarray(result.barycentric)
     image=np.asarray(image)
@@ -237,7 +267,13 @@ def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_
     return a,w,scalar
 
 def _normalize_projection(sums, weights, scalar):
-    """对有观测的顶点执行归一化；未观测顶点保持零。"""
+    """归一化有观测顶点，未观测顶点保持零。
+
+    Args:
+        sums: 未归一化顶点属性。
+        weights: 顶点累积权重。
+        scalar: 是否为标量属性。
+    """
     # Divide in place without allocating a second (N,C) array.
     np.divide(sums,weights[:,None],out=sums,where=weights[:,None]>0)
     return (sums[:,0] if scalar else sums),weights

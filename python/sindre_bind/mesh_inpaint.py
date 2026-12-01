@@ -3,27 +3,53 @@ import numpy as np
 from . import _mesh_inpaint as _native
 
 def _indices(a):
+    """验证索引类型并转为连续 int64。
+
+    Args:
+        a: 整数索引数组。
+    """
     a=np.asarray(a)
     if a.dtype.kind not in "iu":
         raise TypeError("indices must be integers")
     return np.require(a,dtype=np.int64,requirements=["C","A"])
 
 def _mask(a):
+    """将有限数值掩码转换为 0/1。
+
+    Args:
+        a: 掩码数组。
+    """
     a=np.asarray(a)
     if a.dtype.kind not in "biuf" or (a.dtype.kind=="f" and not np.isfinite(a).all()):
         raise ValueError("mask must be finite real numeric or boolean")
     return np.ascontiguousarray(a!=0,dtype=np.uint8)
 
 def _texture_mask(a):
+    """将已知像素掩码转换为 0/255。
+
+    Args:
+        a: 像素掩码。
+    """
     return _mask(a)*np.uint8(255)
 
 def _values(a):
+    """将连续实数属性转换为 float32。
+
+    Args:
+        a: 属性数组。
+    """
     a=np.asarray(a)
     if a.dtype.kind not in "fiub":
         raise TypeError("expected real numeric data")
     return np.require(a,dtype=np.float32,requirements=["C","A"])
 
 def _iterations(method, iterations):
+    """检查传播模式并确定迭代次数。
+
+    Args:
+        method: forward 或 smooth。
+        iterations: 显式迭代次数或 None。
+    """
     if method not in ("forward","smooth"):
         raise ValueError("method must be forward or smooth")
     if iterations is None:

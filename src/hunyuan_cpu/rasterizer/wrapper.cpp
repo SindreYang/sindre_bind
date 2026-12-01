@@ -332,10 +332,13 @@ static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64&
     return py::make_tuple(sums,weights);
 }
 PYBIND11_MODULE(_rasterizer,m) {
+    m.doc() = "CPU 光栅化及像素属性反投影原生模块。";
     m.def("accumulate_pixels",&accumulate_pixels,py::arg("face_id").noconvert(),
         py::arg("barycentric").noconvert(),py::arg("faces").noconvert(),
         py::arg("image").noconvert(),py::arg("confidence").noconvert(),
-        py::arg("vertex_count"),py::arg("max_output_bytes")=1073741824);
+        py::arg("vertex_count"),py::arg("max_output_bytes")=1073741824,
+        "按重心坐标和置信度累积顶点连续属性与权重。");
     m.def("rasterize",&rasterize,py::arg("clip_vertices"),py::arg("faces").noconvert(),
-        py::arg("width"),py::arg("height"),py::arg("threads")=0,py::arg("max_pixels")=16777216);
+        py::arg("width"),py::arg("height"),py::arg("threads")=0,py::arg("max_pixels")=16777216,
+        "将齐次裁剪空间三角面光栅化，返回面索引、重心坐标与深度。");
 }

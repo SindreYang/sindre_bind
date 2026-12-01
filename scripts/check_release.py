@@ -1,4 +1,4 @@
-"""Reject a release tag whose version differs from the package metadata."""
+"""检查发布标签与 Python 包版本是否一致。"""
 import os
 import tomllib
 from pathlib import Path

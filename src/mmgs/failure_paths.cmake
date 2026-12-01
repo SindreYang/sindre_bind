@@ -1,5 +1,13 @@
-# Targeted failure propagation patch, pinned MMG 5.8.0.
-# Do not attempt to salvage partially modified topology after allocation failure.
+# 修复 MMGS 资源分配失败路径，避免继续访问不完整拓扑。
+# 针对固定的 MMG 5.8.0 版本；分配失败后不尝试挽救已部分修改的拓扑。
+#
+# 按上游文件中的完整文本片段应用替换补丁。
+# Args:
+#   file: 相对 MMGS 源码目录的文件名。
+#   old: 必须存在的原始文本。
+#   new: 替换文本。
+# Raises:
+#   FATAL_ERROR: 原始文本不匹配时终止 CMake 配置。
 function(sindre_mmgs_replace file old new)
   file(READ "${mmg_src}/src/mmgs/${file}" content)
   string(FIND "${content}" "${old}" match)

@@ -1,3 +1,4 @@
+# 构建独立 MMGS 原生扩展及固定上游依赖。
 # Build only official MMGS, without CLI installation or optional libraries.
 include(FetchContent)
 set(BUILD MMGS CACHE STRING "MMG variant" FORCE)

@@ -361,11 +361,15 @@ static py::tuple inpaint_labels(const F32& positions,const I64& faces,const I64&
 }
 
 PYBIND11_MODULE(_mesh_inpaint,m) {
+    m.doc() = "网格属性、标签与纹理采样补全原生模块。";
     m.def("inpaint_labels", &inpaint_labels, py::arg("positions"),py::arg("faces").noconvert(),
-          py::arg("labels").noconvert(),py::arg("known").noconvert(),py::arg("unknown")=-1,py::arg("face_domain")=false);
+          py::arg("labels").noconvert(),py::arg("known").noconvert(),py::arg("unknown")=-1,py::arg("face_domain")=false,
+          "传播整数标签，返回标签与补全状态。");
     m.def("inpaint", &inpaint, py::arg("positions"),py::arg("faces").noconvert(),
-          py::arg("attributes"),py::arg("known").noconvert(),py::arg("smooth_iterations")=0,py::arg("face_domain")=false);
+          py::arg("attributes"),py::arg("known").noconvert(),py::arg("smooth_iterations")=0,py::arg("face_domain")=false,
+          "补全顶点或面连续属性，保留已知数据。");
     m.def("from_texture",&from_texture,py::arg("texture"),py::arg("known").noconvert(),
           py::arg("positions"),py::arg("uv"),py::arg("faces").noconvert(),py::arg("uv_faces").noconvert(),
-          py::arg("smooth_iterations")=0,py::arg("return_texture")=true);
+          py::arg("smooth_iterations")=0,py::arg("return_texture")=true,
+          "从 UV 纹理采样并补全顶点属性或纹理像素。");
 }

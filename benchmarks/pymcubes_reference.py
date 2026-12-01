@@ -1,4 +1,4 @@
-"""Compare the vendored PyMCubes core against the published upstream wheel."""
+"""与官方 PyMCubes 比较精度、拓扑及同环境性能。"""
 import json
 import time
 from pathlib import Path
@@ -8,6 +8,12 @@ import numpy as np
 from sindre_bind import pymcubes as native
 
 def compare(volume,level):
+    """比较相同阈值下的顶点和面索引。
+
+    Args:
+        volume: 三维标量场。
+        level: 等值面阈值。
+    """
     # The upstream 0.1.6 Cython wrapper accepts a C float, while our
     # native API deliberately accepts double. Compare exactly the same
     # representable isovalue without weakening the vertex tolerance.
@@ -18,6 +24,8 @@ def compare(volume,level):
     np.testing.assert_allclose(v,ref_v,rtol=1e-12,atol=1e-12)
 
 def main():
+    """执行随机数据、平滑和体素规模对照。
+    """
     rng=np.random.default_rng(0)
     for dtype in (np.float32,np.float64):
         for shape in ((2,2,2),(7,9,11),(11,7,9)):

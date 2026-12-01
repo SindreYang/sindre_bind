@@ -1,3 +1,4 @@
+# 构建 MeshFix 原生扩展。
 file(GLOB MESHFIX_SOURCES CONFIGURE_DEPENDS
   src/Algorithms/*.cpp src/Kernel/*.cpp src/Kernel/*.c src/TMesh/*.cpp)
 # The standalone CLI contains main() and is deliberately excluded.

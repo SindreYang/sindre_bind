@@ -1,8 +1,6 @@
-"""Compatibility import for the original GCO package.
+"""GCO 旧导入路径的兼容模块。
 
-New code should import from sindre_bind.optimization.gco.
-The native module is loaded only once, even through the legacy path.
-"""
+新代码使用 sindre_bind.optimization.gco，原生模块只加载一次。"""
 import sys
 from importlib import import_module
 

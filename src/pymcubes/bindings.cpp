@@ -78,6 +78,7 @@ py::tuple marching_cubes(py::array volume, double level) {
     return extract<double>(volume.cast<py::array_t<double, py::array::c_style | py::array::forcecast>>(), level);
 }
 PYBIND11_MODULE(_pymcubes, m) {
+    m.doc() = "CPU 三维等值面提取原生模块。";
     m.def("marching_cubes", &marching_cubes, py::arg("volume"), py::arg("level") = 0.0,
           "提取三维标量场等值面，返回 float64 顶点及 int64 面索引。");
 }

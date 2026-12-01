@@ -1,4 +1,4 @@
-"""Isolated CPU geometry benchmarks. Run after installing sindre_bind."""
+"""独立进程测量 CPU 几何模块耗时及峰值内存。"""
 import argparse
 import json
 import subprocess
@@ -7,6 +7,12 @@ import time
 from pathlib import Path
 
 def grid(side,clip=False):
+    """生成规则三角网格。
+
+    Args:
+        side: 每边顶点数。
+        clip: 是否输出齐次裁剪坐标。
+    """
     import numpy as np
     y,x=np.indices((side,side),dtype=np.float32)
     x=x.ravel()/(side-1); y=y.ravel()/(side-1)
@@ -19,6 +25,14 @@ def grid(side,clip=False):
     return v,f
 
 def run(case,size,threads,repeats):
+    """执行单个性能用例并统计耗时和峰值内存。
+
+    Args:
+        case: 用例名称。
+        size: 数据规模。
+        threads: 线程数。
+        repeats: 重复次数。
+    """
     import numpy as np
     if case=="pymcubes":
         from sindre_bind import pymcubes as m
@@ -60,6 +74,8 @@ def run(case,size,threads,repeats):
     return dict(case=case,size=size,threads=threads,seconds=times,median_seconds=float(np.median(times)),peak_process_rss_mib=peak)
 
 def main():
+    """解析参数并在独立子进程执行基准。
+    """
     p=argparse.ArgumentParser()
     p.add_argument("--case",choices=["pymcubes","inpaint","rasterizer","backproject","backproject_highdim"])
     p.add_argument("--size",type=int)
