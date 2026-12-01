@@ -1,5 +1,6 @@
 """Validate that source releases contain rebuildable code, not local caches/binaries."""
 from pathlib import Path
+import os
 import tarfile
 
 archives = list(Path('dist').glob('*.tar.gz'))
@@ -18,6 +19,15 @@ with tarfile.open(archives[0]) as archive:
                 'src/optimization/qpbo/wrapper.cpp', 'src/optimization/lsa_tr/wrapper.cpp',
                 'src/optimization/trws/wrapper.cpp', 'src/optimization/CMakeLists.txt', 'python/sindre_bind/optimization/pairwise.py', 'src/meshfix/wrapper.cpp',
                 'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py']
-    if invalid or any(not any(n.endswith('/' + p) for n in names) for p in required):
-        raise SystemExit(f'Invalid source distribution: {invalid}')
+    if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
+        required += ["src/require_cxx20.hpp", "src/xatlas/core/xatlas.cpp",
+                     "src/densecrf/vendor/src/densecrf.cpp",
+                     "src/densecrf/vendor/include/Eigen/Core",
+                     "src/instant_meshes/vendor/external/instant-meshes/src/batch.cpp",
+                     "src/instant_meshes/vendor/external/oneTBB/CMakeLists.txt",
+                     "src/instant_meshes/vendor/external/oneTBB/LICENSE.txt",
+                     "src/lkh/vendor/SRC/LKHmain.c"]
+    missing = [p for p in required if not any(n.endswith('/' + p) for n in names)]
+    if invalid or missing:
+        raise SystemExit(f'Invalid source distribution: binaries={invalid}; missing={missing}')
 print('Source distribution is complete and contains no prebuilt binaries or caches')

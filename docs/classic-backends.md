@@ -66,3 +66,7 @@ Instant Meshes 的原始 batch_process 增加可选内存输入输出，保留�
 ## 统一 C++20（覆盖前述旧标准例外）
 
 主库及所有纳入的 C++ 编译单元强制 C++20，C 语言核心继续按 C 编译。Instant Meshes 使用固定 oneTBB v2022.1.0（45587e94dfb6dfe00220c5f520020a5bc745e92f），以 parallel_invoke/global_control 替代废弃 task/scheduler API；BVH 几何逻辑保留。移除旧 TBB、旧编译标准、permissive 和静态 CRT 强制覆盖。旧的独立上游 wheel 仅为比较基线，并非发行组件。oneTBB 静态构建需实际验证；尚未完成源码全量入库、编译、压力和性能验收。
+
+## 联合稳定性与官方支持的 TBB 运行库
+
+oneTBB 上游不支持静态构建，改为动态运行库随 wheel 安装（Linux 同目录 SONAME + $ORIGIN，Windows 同目录 DLL），不增加用户安装步骤。Instant Meshes 优化线程增加异常转发、锁内状态更新和 RAII join，避免未捕获线程异常终止 Python。增加四库子进程重复/并发、异常网格、全量 Clang ASan/UBSan、包含全部第三方源码的 sdist 重建检查。sdist 测试预装构建依赖并禁用 pip 索引；不等价于断网沙箱，仍需核实 wheel 和运行库装载结果。源码准备步骤仍需要网络，完整 vendoring 尚未完成。泄漏检测暂关闭，独立 RSS/泄漏专项仍待补充。

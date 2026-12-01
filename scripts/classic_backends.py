@@ -244,7 +244,7 @@ def patch_instant_cxx20(vendor):
     shutil.rmtree(root / "ext/tbb")
     p = root / "src/common.h"
     replace(p, "#include <tbb/tbb.h>",
-        "#include <tbb/tbb.h>\n#include <tbb/global_control.h>\n#include <tbb/parallel_invoke.h>\n#include <memory>")
+        "#include <tbb/tbb.h>\n#include <tbb/global_control.h>\n#include <tbb/parallel_invoke.h>\n#include <memory>\n#include <exception>")
     p = root / "src/field.cpp"
     replace(p, "    tbb::task_scheduler_init init(nprocs);",
         "    std::unique_ptr<tbb::global_control> limit;\n"
@@ -272,6 +272,49 @@ def patch_instant_cxx20(vendor):
     BVHBuildTask(*this, 0u, mIndices, mIndices + total_size, temp.data()).execute();""")
     replace(p, "tbb::parallel_deterministic_reduce(range, 0, map, reduce)",
         "tbb::parallel_deterministic_reduce(range, 0.0, map, reduce)")
+    # Worker exceptions must be propagated to Python, never std::terminate.
+    p = root / "src/field.h"
+    replace(p, "    Optimizer(MultiResolutionHierarchy &mRes, bool interactive);",
+        "    Optimizer(MultiResolutionHierarchy &mRes, bool interactive);\n    ~Optimizer() { shutdown(); }")
+    replace(p, "    void shutdown() { mRunning = false; notify(); mThread.join(); }",
+        """    void shutdown() {
+        {
+            std::lock_guard<ordered_lock> lock(mRes.mutex());
+            mRunning = false;
+            notify();
+        }
+        if (mThread.joinable()) mThread.join();
+    }""")
+    replace(p, "    std::thread mThread;", "    std::thread mThread;\n    std::exception_ptr mFailure;")
+    p = root / "src/field.cpp"
+    replace(p, "    mThread = std::thread(&Optimizer::run, this);",
+        """    mThread = std::thread([this] {
+        try { run(); }
+        catch (...) {
+            std::lock_guard<ordered_lock> lock(mRes.mutex());
+            mFailure = std::current_exception();
+            mRunning = false;
+            mOptimizePositions = mOptimizeOrientations = false;
+            notify();
+        }
+    });""")
+    replace(p, "    while (mRunning && (mOptimizePositions || mOptimizeOrientations))\n        mCond.wait(mRes.mutex());",
+        "    while (mRunning && (mOptimizePositions || mOptimizeOrientations))\n        mCond.wait(mRes.mutex());\n    if (mFailure) std::rethrow_exception(mFailure);")
+    # Batch callers previously changed worker state outside its mutex.
+    p = root / "src/batch.cpp"
+    replace(p, """    optimizer.setRoSy(rosy);
+    optimizer.setPoSy(posy);
+    optimizer.setExtrinsic(extrinsic);""",
+        """    {
+        std::lock_guard<ordered_lock> lock(mRes.mutex());
+        optimizer.setRoSy(rosy);
+        optimizer.setPoSy(posy);
+        optimizer.setExtrinsic(extrinsic);
+    }""")
+    for mode in ("Orientations", "Positions"):
+        replace(p, f"    optimizer.optimize{mode}(-1);\n    optimizer.notify();",
+            "    {\n        std::lock_guard<ordered_lock> lock(mRes.mutex());\n"
+            f"        optimizer.optimize{mode}(-1);\n        optimizer.notify();\n    }}")
     p = root / "src/meshio.cpp"
     replace(p, "struct obj_vertexHash : std::unary_function<obj_vertex, size_t> {",
         "struct obj_vertexHash {")
@@ -293,8 +336,8 @@ set(TBBMALLOC_PROXY_BUILD OFF CACHE BOOL "" FORCE)
 set(TBB_INSTALL OFF CACHE BOOL "" FORCE)
 set(TBB_ENABLE_IPO OFF CACHE BOOL "" FORCE)
 set(TBB_DISABLE_HWLOC_AUTOMATIC_SEARCH ON CACHE BOOL "" FORCE)
-# Private static runtime: no external TBB wheel/DLL dependency.
-set(BUILD_SHARED_LIBS OFF)
+# Officially supported dynamic runtime, bundled alongside the extension.
+set(BUILD_SHARED_LIBS ON)
 add_subdirectory(external/oneTBB EXCLUDE_FROM_ALL)
 include_directories(
   ${CMAKE_CURRENT_SOURCE_DIR}/external/instant-meshes/src
@@ -314,6 +357,13 @@ if(MSVC)
   target_compile_definitions(_instant_meshes PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()
 install(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)
+install(FILES external/oneTBB/LICENSE.txt DESTINATION sindre_bind/licenses/oneTBB)
+if(WIN32)
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind)
+else()
+  set_target_properties(_instant_meshes PROPERTIES INSTALL_RPATH "$ORIGIN")
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind RENAME "$<TARGET_SONAME_FILE_NAME:tbb>")
+endif()
 """, encoding="utf-8")
 
 def patch_lkh(root):

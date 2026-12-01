@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/classic_backends.py'
       - 'scripts/classic_backend_smoke.py'
+      - 'scripts/check_sdist.py'
+      - 'src/require_cxx20.hpp'
       - '.github/workflows/classic-backends.yml'
       - 'src/lkh/**'
       - 'python/sindre_bind/lkh.py'
@@ -95,6 +97,7 @@ jobs:
       - run: python scripts/classic_backends.py lkh --workspace native-sources --stage-native
       - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
       - run: python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py -q
+      - run: python -m pytest tests/test_classic_stability.py -q
       - name: Confirm no separately installed upstream Python packages
         run: python -c "import importlib.util as u; assert all(u.find_spec(n) is None for n in ('elkai','xatlas','pydensecrf','pyinstantmeshes'))"
 
@@ -119,3 +122,59 @@ jobs:
       - run: python scripts/classic_backends.py lkh --workspace native-sources --stage-native
       - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_EXPECT_COMPILER=Clang" --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
       - run: python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py -q
+
+  classic-sdist:
+    name: Complete source archive / offline native rebuild
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SINDRE_REQUIRE_CLASSICS: '1'
+      SINDRE_REQUIRE_LKH: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/classic_backends.py densecrf --workspace "${{ runner.temp }}/classic-sources" --stage-native
+      - run: python scripts/classic_backends.py instant_meshes --workspace "${{ runner.temp }}/classic-sources" --stage-native
+      - run: python scripts/classic_backends.py lkh --workspace "${{ runner.temp }}/classic-sources" --stage-native
+      - run: python -m pip install build pytest scikit-build-core pybind11 numpy cryptography
+      - run: python -m build --sdist --no-isolation
+      - run: python scripts/check_sdist.py
+      - name: Rebuild from archive without fetching build or algorithm dependencies
+        shell: bash
+        run: |
+          export PIP_NO_INDEX=1
+          python -m pip install --no-build-isolation --no-deps dist/*.tar.gz --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
+      - run: python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py tests/test_classic_stability.py -q
+
+  classic-sanitizers:
+    name: All four backends / Clang ASan UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CC: clang-18
+      CXX: clang++-18
+      SINDRE_REQUIRE_CLASSICS: '1'
+      SINDRE_REQUIRE_LKH: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 libclang-rt-18-dev
+      - run: python scripts/classic_backends.py densecrf --workspace native-sources --stage-native
+      - run: python scripts/classic_backends.py instant_meshes --workspace native-sources --stage-native
+      - run: python scripts/classic_backends.py lkh --workspace native-sources --stage-native
+      - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_EXPECT_COMPILER=Clang" --config-settings "cmake.define.SINDRE_SANITIZERS=ON" --config-settings "cmake.build-type=Debug" --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
+      - name: Run native tests and isolated stress
+        shell: bash
+        run: |
+          asan="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so)"
+          test -f "$asan"
+          export LD_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py tests/test_classic_stability.py -q
