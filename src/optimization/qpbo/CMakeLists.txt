@@ -1,3 +1,4 @@
+# 构建 qpbo 原生优化扩展并安装至 Python 包。
 add_library(sindre_qpbo_core STATIC vendor/QPBO.cpp vendor/QPBO_extra.cpp vendor/QPBO_maxflow.cpp vendor/QPBO_postprocessing.cpp)
 target_include_directories(sindre_qpbo_core PUBLIC vendor)
 if(SINDRE_BUILD_QPBO)
