@@ -173,3 +173,40 @@ def test_only_algorithm_api_is_exported():
     for name in ("Mesh", "load_mesh", "save_mesh", "file_fix", "mesh_from_numpy", "release_mesh"):
         assert not hasattr(meshfix, name)
         assert not hasattr(meshfix.meshfix, name)
+
+
+@pytest.mark.parametrize("vertices,faces", [
+    (np.array([[0.,0.,0.],[1.,0.,0.],[2.,0.,0.]]), np.array([[0,1,2]])),
+    (np.array([[0.,0.,0.],[0.,0.,0.],[1.,0.,0.]]), np.array([[0,1,2]])),
+    (np.array([[-1.,-1.,0.],[1.,-1.,0.],[0.,1.,0.],
+               [0.,-.5,-1.],[0.,-.5,1.],[0.,.5,0.]]),
+     np.array([[0,1,2],[3,4,5]])),
+])
+def test_pathological_cleanup_does_not_crash(vertices, faces):
+    # The only faces may be removed by native cleanup. False or a normal
+    # exception is acceptable; a native abort or a successful empty result is not.
+    for _ in range(5):
+        mesh = meshfix.MeshFix(vertices, faces)
+        try:
+            success = mesh.clean()
+        except (RuntimeError, ValueError):
+            continue
+        v, f = mesh.to_numpy()
+        assert v.shape[1] == f.shape[1] == 3
+        assert np.isfinite(v).all()
+        if f.size:
+            assert f.min() >= 0 and f.max() < len(v)
+        else:
+            assert not success
+
+
+def test_repeat_native_operations(tetra):
+    v, f = tetra
+    for i in range(100):
+        mesh = meshfix.MeshFix(v, f[:-1])
+        assert mesh.fill_holes()
+        assert mesh.clean()
+        assert not mesh.fill_holes()
+        assert len(mesh.to_numpy()[1]) == 4
+        assert mesh.remove_small_components() == 0
+        assert mesh.join_components() == 0

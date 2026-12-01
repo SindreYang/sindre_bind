@@ -35,6 +35,8 @@
 #include <iostream>
 #include <fstream>
 #include <memory>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace T_MESH
@@ -343,14 +345,22 @@ void Basic_TMesh::coordBackApproximation()
 {
  Node *n;
  Vertex *v;
- char floatver[32];
- float x;
-
+ char floatver[128];
+ auto approximate = [&](const coord& value) -> float {
+  const double d = double(value);
+  if (!std::isfinite(d) || std::abs(d) > std::numeric_limits<float>::max())
+   TMesh::error("Coordinate outside finite float range during MeshFix cleanup\n");
+  const int written = snprintf(floatver, sizeof(floatver), "%f", static_cast<float>(d));
+  float result;
+  if (written < 0 || written >= int(sizeof(floatver)) || sscanf(floatver, "%f", &result) != 1 || !std::isfinite(result))
+   TMesh::error("Coordinate approximation failed during MeshFix cleanup\n");
+  return result;
+ };
  FOREACHVERTEX(v, n)
  {
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->x)); sscanf(floatver, "%f", &x); v->x = x;
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->y)); sscanf(floatver, "%f", &x); v->y = x;
-  sprintf(floatver, "%f", TMESH_TO_FLOAT(v->z)); sscanf(floatver, "%f", &x); v->z = x;
+  v->x = approximate(v->x);
+  v->y = approximate(v->y);
+  v->z = approximate(v->z);
  }
 }
 

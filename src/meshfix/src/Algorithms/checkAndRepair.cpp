@@ -765,8 +765,12 @@ bool Basic_TMesh::strongDegeneracyRemoval(int max_iters)
  {
   for (n=1; n<iter_count; n++) growSelection();
   removeSelectedTriangles();
+  if (!T.numels()) return false;
   removeSmallestComponents();
-  TMesh::quiet = true; fillSmallBoundaries(E.numels(), false); TMesh::quiet = qstatus;
+  TMesh::quiet = true;
+  try { fillSmallBoundaries(E.numels(), false); }
+  catch (...) { TMesh::quiet = qstatus; throw; }
+  TMesh::quiet = qstatus;
   coordBackApproximation();
  }
 
@@ -779,6 +783,7 @@ bool Basic_TMesh::strongDegeneracyRemoval(int max_iters)
 
 int Basic_TMesh::removeSmallestComponents()
 {
+ if (!T.numels()) return 0;
  Node *n,*m;
  List todo;
  List components;
@@ -1041,8 +1046,10 @@ bool Basic_TMesh::meshclean(int max_iters, int inner_loops)
  {
   TMesh::info("********* ITERATION %d *********\n",n);
   nd = strongDegeneracyRemoval(inner_loops);
+  if (!T.numels()) return false;
   deselectTriangles(); invertSelection();
   ni = strongIntersectionRemoval(inner_loops);
+  if (!T.numels()) return false;
   if (ni && nd)
   {
    FOREACHTRIANGLE(t, m) if (t->isExactlyDegenerate()) ni=false;
