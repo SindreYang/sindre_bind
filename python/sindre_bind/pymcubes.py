@@ -1,9 +1,11 @@
 """CPU PyMCubes isosurface extraction, in array-axis order."""
 import numpy as np
 from ._pymcubes import marching_cubes as _marching_cubes
+from ._pymcubes_smoothing import smooth, smooth_gaussian, smooth_constrained, signed_distance_function
 
 __all__ = ["marching_cubes", "sdf_to_mesh", "tsdf_to_mesh", "voxel_to_mesh",
-           "occupancy_to_mesh", "volume_to_mesh", "marching_cubes_func", "labels_to_mesh"]
+           "occupancy_to_mesh", "volume_to_mesh", "marching_cubes_func", "labels_to_mesh", "smooth", "smooth_gaussian",
+           "smooth_constrained", "signed_distance_function"]
 
 def marching_cubes(volume, level=0.0, *, spacing=(1., 1., 1.), origin=(0., 0., 0.)):
     """Return independent (V,3) float64 vertices and (F,3) int64 faces.
@@ -47,7 +49,7 @@ def labels_to_mesh(labels, values=None, **kwargs):
         values = np.unique(labels)
         values = values[values != 0]
     values = np.asarray(values)
-    if values.ndim != 1 or values.dtype.kind not in "iub":
+    if values.ndim != 1 or (values.size and values.dtype.kind not in "iub"):
         raise ValueError("values must be a one-dimensional integer array")
     return {int(label): voxel_to_mesh(labels == label, **kwargs) for label in values}
 
