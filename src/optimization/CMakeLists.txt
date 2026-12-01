@@ -1,3 +1,4 @@
+# 统一管理各原生优化后端的构建选项。
 # Each optimization backend is independently built and installed.
 if(SINDRE_BUILD_GCO)
   add_subdirectory(gco)

@@ -1,3 +1,4 @@
+# 修复 MMGS 资源分配失败路径，避免继续访问不完整拓扑。
 # Targeted failure propagation patch, pinned MMG 5.8.0.
 # Do not attempt to salvage partially modified topology after allocation failure.
 function(sindre_mmgs_replace file old new)
