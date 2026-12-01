@@ -86,3 +86,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## oneTBB ASan 上游修复
 
 上一轮 17a2fa24 的专项 CI 46707608313：六组 Linux/Windows Python 3.12–3.14 联合构建、Clang 18 C++20、完整源码归档全部通过（8/9），唯一失败为 Debug ASan/UBSan。GDB 证实 SIGABRT 位于 oneTBB 2022.1.0 的 governor.cpp get_stack_attributes，断言 &stack_limit > stack_limit；ASan fake stack 地址不能与 pthread 实际栈地址这样比较。升级至上游正式 v2023.2.0（41158a44ab3fb7ac5df7f99ef82626c87607447f），其 governor.cpp 已包含 GCC/Clang ASan 检测并为 ASan 使用上游栈地址回退逻辑。保持所有 sanitizer 和断言开启。关闭不需要的 TCM、示例、malloc proxy，仍随 wheel 打包动态 oneTBB。新版依赖的全平台兼容性、sanitizer 和性能需要重新验证，不能沿用旧版本的通过结论。源码归档重建已经通过但仓库 vendoring 仍未完成。
+
+## 正式分发完整性
+
+常规 CI wheel 与 Release wheel/sdist 构建之前执行相同固定源码准备；cibuildwheel 显式开启四个模块并将 SINDRE_REQUIRE_CLASSICS/LKH 设为 1，禁止缺失模块时跳过验收。归档检查确认四个原生扩展和 oneTBB 动态库、许可文件存在；Ubuntu 22.04 从实际 manylinux wheel 安装再执行测试。构建仍需联网准备固定源码，完成后的 sdist 可用已安装的构建依赖重建。源码未全部提交入 Git，不能将此方式称为完整 vendoring。此变更尚待打包 CI 验证，未创建标签或发布。

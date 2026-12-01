@@ -47,7 +47,7 @@ test-command = "python -m pytest {project}/tests -q --timeout=120"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
-environment = { CC = "gcc", CXX = "g++", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU" }
+environment = { CC = "gcc", CXX = "g++", SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }
 
 [tool.cibuildwheel.windows]
-environment = { CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC" }
+environment = { SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }
