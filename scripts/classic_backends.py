@@ -22,6 +22,11 @@ def replace(path, old, new):
     path.write_text(data.replace(old, new, 1), encoding="utf-8")
 
 def patch_densecrf(root):
+    replace(root / "pyproject.toml", '"Cython==0.29.36"', '"Cython>=3.1,<4"')
+    replace(root / "setup.py", "setup_requires=['cython==0.29.36'],", "")
+    p = root / "setup.py"
+    replace(p, "cythonize(['pydensecrf/eigen.pyx', 'pydensecrf/densecrf.pyx'])",
+        "cythonize(['pydensecrf/eigen.pyx', 'pydensecrf/densecrf.pyx'], force=True, compiler_directives={'language_level': 3})")
     p = root / "pydensecrf/densecrf.pyx"
     replace(p, "from numbers import Number", "from numbers import Number\nimport numpy as np")
     replace(p, "            self._this = new c_DenseCRF(nvar, nlabels)",

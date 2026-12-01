@@ -25,3 +25,8 @@ endif()
 if(SINDRE_BUILD_MESHFIX)
   add_subdirectory(src/meshfix)
 endif()
+
+option(SINDRE_BUILD_XATLAS "Build UV atlas" ON)
+if(SINDRE_BUILD_XATLAS)
+  add_subdirectory(src/xatlas)
+endif()
