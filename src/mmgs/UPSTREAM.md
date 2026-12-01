@@ -10,7 +10,7 @@
 - Offline builds: provide the exact MMG checkout using
   -Ccmake.define.FETCHCONTENT_SOURCE_DIR_SINDRE_MMG=/path/to/mmg.
   Source is not yet fully vendored in this repository.
-- Build-local patch removes CLI-style signal handlers in libmmgs.c.
+- Build-local patches remove CLI-style signal registration in libmmgs.c and the six SIG_DFL resets in the common return macro.
   GIL retained because MMG uses shared native state. This does not guarantee
   crash freedom; sanitizer and real geometry acceptance are still required.
 - Original labels, UVs and other fields are not automatically transferred.
