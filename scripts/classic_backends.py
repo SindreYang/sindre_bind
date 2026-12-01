@@ -1,0 +1,206 @@
+"""Prepare pinned upstream sources and apply narrowly scoped safety patches.
+
+This is an experimental source-build path, not part of the default wheel.
+No algorithm is reimplemented. Patch anchors must match exactly once.
+"""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+SOURCES = {
+    "densecrf": ("https://github.com/lucasb-eyer/pydensecrf.git", "2723c7fa4f2ead16ae1ce3d8afe977724bb8f87f"),
+    "instant_meshes": ("https://github.com/greenbrettmichael/pyinstantmeshes.git", "52f00b746fae4a7d3cf48236b24e382dd30e4470"),
+    "xatlas": ("https://github.com/mworchel/xatlas-python.git", "64bbecad2db3e01767d28f8ad6f41f6fbdb04db3"),
+    "lkh": ("https://github.com/fikisipi/elkai.git", "dbdd81256410d8c790b95459d07eaf6227f0e620"),
+}
+
+def replace(path, old, new):
+    data = path.read_text(encoding="utf-8")
+    if data.count(old) != 1:
+        raise RuntimeError(f"Patch anchor does not match exactly once: {path}: {old[:80]!r}")
+    path.write_text(data.replace(old, new, 1), encoding="utf-8")
+
+def patch_densecrf(root):
+    p = root / "pydensecrf/densecrf.pyx"
+    replace(p, "from numbers import Number", "from numbers import Number\nimport numpy as np")
+    replace(p, "            self._this = new c_DenseCRF(nvar, nlabels)",
+        "            if nvar <= 0 or nlabels <= 0 or nvar * <long long>nlabels > 2147483647:\n"
+        "                raise ValueError('Invalid DenseCRF dimensions')\n"
+        "            self._this = new c_DenseCRF(nvar, nlabels)")
+    replace(p, "        self._this.addPairwiseEnergy(eigen.c_matrixXf(features), _labelcomp(compat), kernel, normalization)",
+        "        if features.shape[0] <= 0 or not np.isfinite(np.asarray(features)).all():\n"
+        "            raise ValueError('Features must be nonempty and finite')\n"
+        "        self._this.addPairwiseEnergy(eigen.c_matrixXf(features), _labelcomp(compat), kernel, normalization)")
+    replace(p, "        if f is None:\n            self._this.setUnaryEnergy(eigen.c_matrixXf(u))",
+        "        if not np.isfinite(np.asarray(u)).all():\n"
+        "            raise ValueError('Unary energy must be finite')\n"
+        "        if f is None:\n            self._this.setUnaryEnergy(eigen.c_matrixXf(u))")
+    replace(p, "        return eigen.MatrixXf().wrap(self._this.inference(niter))",
+        "        if niter < 0:\n            raise ValueError('Iterations must be nonnegative')\n"
+        "        return eigen.MatrixXf().wrap(self._this.inference(niter))")
+    replace(p, "            self._this = self._this2d = new c_DenseCRF2D(w, h, nlabels)",
+        "            if w <= 0 or h <= 0 or nlabels <= 0 or <long long>w * h > 2147483647 // nlabels:\n"
+        "                raise ValueError('Invalid DenseCRF2D dimensions')\n"
+        "            self._this = self._this2d = new c_DenseCRF2D(w, h, nlabels)")
+
+def patch_xatlas(root):
+    p = root / "src/atlas.cpp"
+    replace(p, "#include <array>", "#include <array>\n#include <cmath>\n#include <limits>")
+    replace(p, "    m_atlas = xatlas::Create();",
+        "    m_atlas = xatlas::Create();\n    if (!m_atlas) throw std::bad_alloc();")
+    replace(p, "    // Fill the mesh declaration\n    xatlas::MeshDecl meshDecl;",
+        """    if (!positions.shape(0) || !indices.shape(0) ||
+        positions.shape(0) > std::numeric_limits<uint32_t>::max() ||
+        indices.size() > std::numeric_limits<uint32_t>::max())
+        throw std::invalid_argument("Invalid mesh size");
+    for (py::ssize_t i = 0; i < positions.size(); ++i)
+        if (!std::isfinite(positions.data()[i]))
+            throw std::invalid_argument("Non-finite position");
+    for (py::ssize_t i = 0; i < indices.size(); ++i)
+        if (indices.data()[i] >= static_cast<uint32_t>(positions.shape(0)))
+            throw std::invalid_argument("Index out of range");
+    // Fill the mesh declaration
+    xatlas::MeshDecl meshDecl;""")
+    replace(p, "    // Fill the mesh declaration\n    xatlas::UvMeshDecl meshDecl;",
+        """    if (!uvs.shape(0) || !indices.shape(0) ||
+        uvs.shape(0) > std::numeric_limits<uint32_t>::max() ||
+        indices.size() > std::numeric_limits<uint32_t>::max())
+        throw std::invalid_argument("Invalid UV mesh size");
+    for (py::ssize_t i = 0; i < uvs.size(); ++i)
+        if (!std::isfinite(uvs.data()[i]))
+            throw std::invalid_argument("Non-finite UV");
+    for (py::ssize_t i = 0; i < indices.size(); ++i)
+        if (indices.data()[i] >= static_cast<uint32_t>(uvs.shape(0)))
+            throw std::invalid_argument("Index out of range");
+    // Fill the mesh declaration
+    xatlas::UvMeshDecl meshDecl;""")
+    replace(p, "    if (verbose)\n    {", "    if (verbose && m_atlas->atlasCount && m_atlas->utilization)\n    {")
+    replace(p, "    py::array_t<std::uint32_t> mapping(py::array::ShapeContainer{mesh.vertexCount});",
+        "    if (!m_atlas->width || !m_atlas->height || !mesh.vertexArray || !mesh.indexArray)\n"
+        "        throw std::runtime_error(\"Atlas output unavailable\");\n"
+        "    py::array_t<std::uint32_t> mapping(py::array::ShapeContainer{mesh.vertexCount});")
+    replace(p, "    size_t offset = m_atlas->width * m_atlas->height * index;",
+        "    size_t offset = static_cast<size_t>(m_atlas->width) * m_atlas->height * index;")
+    replace(p, "                auto color = chartColors[chartIndex];",
+        "                if (chartIndex >= chartColors.size()) throw std::runtime_error(\"Invalid chart index\");\n"
+        "                auto color = chartColors[chartIndex];")
+
+def patch_instant(root):
+    p = root / "src/bindings.cpp"
+    replace(p, "#include <fstream>", "#include <fstream>\n#include <cmath>\n#include <limits>\n#include <iomanip>\n#include <locale>")
+    replace(p, "    // Write vertices\n", "    out.imbue(std::locale::classic());\n    out << std::setprecision(std::numeric_limits<float>::max_digits10);\n    // Write vertices\n")
+    replace(p, "    out.close();", "    out.close();\n    if (!out) throw std::runtime_error(\"Failed to write temporary mesh\");")
+    replace(p, "    // Create temporary files with RAII cleanup",
+        """    if (v_info.shape[0] < 3 || f_info.shape[0] < 1 ||
+        v_info.shape[0] > std::numeric_limits<int>::max() ||
+        f_info.shape[0] > std::numeric_limits<int>::max())
+        throw std::invalid_argument("Invalid mesh size");
+    auto v = vertices.unchecked<2>();
+    auto f = faces.unchecked<2>();
+    for (py::ssize_t i = 0; i < v.shape(0); ++i)
+        for (py::ssize_t j = 0; j < 3; ++j)
+            if (!std::isfinite(v(i,j))) throw std::invalid_argument("Non-finite vertex");
+    for (py::ssize_t i = 0; i < f.shape(0); ++i)
+        for (py::ssize_t j = 0; j < f.shape(1); ++j) {
+            if (f(i,j) < 0 || f(i,j) >= v.shape(0))
+                throw std::invalid_argument("Index out of range");
+            for (py::ssize_t k = 0; k < j; ++k)
+                if (f(i,j) == f(i,k)) throw std::invalid_argument("Repeated face index");
+        }
+    if (!std::isfinite(target_edge_length) || !std::isfinite(crease_angle) ||
+        smooth_iterations < 0 || knn_points < 1 ||
+        (rosy != 4 && rosy != 6) || (posy != 3 && posy != 4))
+        throw std::invalid_argument("Invalid remeshing options");
+    // Create temporary files with RAII cleanup""")
+
+def patch_lkh(root):
+    p = root / "elkai/_elkai.c"
+    replace(p, """    if(PyObject_Length(args) != 2) {
+        PyErr_SetString(PyExc_TypeError, "Expected two arguments");
+        return 0;
+    }
+
+    PyObject *arg1 = PyObject_GetItem(args, PyLong_FromLong(0));
+    PyObject *arg2 = PyObject_GetItem(args, PyLong_FromLong(1));
+
+    if(!PyUnicode_Check(arg1) || !PyUnicode_Check(arg2)) {
+        PyErr_SetString(PyExc_TypeError, "Arguments must be strings");
+        return 0;
+    }""",
+        """    PyObject *arg1, *arg2;
+    if (!PyArg_ParseTuple(args, "UU", &arg1, &arg2))
+        return NULL;""")
+    replace(p, "    gbString params = gb_make_string(paramsStr);",
+        "    if (!paramsStr || !problemStr) return NULL;\n    gbString params = gb_make_string(paramsStr);")
+    replace(p, "    int *tourPtr;", "    int *tourPtr = NULL;")
+    replace(p, """        gb_free_string(problem);
+        return 0;
+    }
+
+    ElkaiSolveProblem""",
+        """        gb_free_string(problem);
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_RuntimeError, "LKH solver failed");
+        return NULL;
+    }
+
+    ElkaiSolveProblem""")
+    replace(p, """    if(PyErr_Occurred() != 0) {
+        return 0;
+    }
+
+    PyObject *list = PyList_New(tourSize);""",
+        """    gb_free_string(params);
+    gb_free_string(problem);
+    if (PyErr_Occurred()) return NULL;
+    if (tourSize <= 0 || !tourPtr) {
+        PyErr_SetString(PyExc_RuntimeError, "LKH returned no tour");
+        return NULL;
+    }
+    PyObject *list = PyList_New(tourSize);
+    if (!list) return NULL;""")
+    replace(p, """        PyList_SetItem(list, i, tourElement);
+    }
+
+    gb_free_string(params);
+    gb_free_string(problem);
+
+    return list;""",
+        """        if (!tourElement) { Py_DECREF(list); return NULL; }
+        PyList_SET_ITEM(list, i, tourElement);
+    }
+    return list;""")
+    # Deprecated solver is not exposed by the sindre_bind adapter.
+    # Its allocation/error paths require separate auditing before admission.
+
+PATCHES = {"densecrf": patch_densecrf, "instant_meshes": patch_instant,
+           "xatlas": patch_xatlas, "lkh": patch_lkh}
+
+def run(*args, cwd=None):
+    subprocess.run(args, cwd=cwd, check=True)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backend", choices=[*SOURCES, "all"])
+    parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument("--wheel-dir", type=Path)
+    args = parser.parse_args()
+    workspace = args.workspace.resolve()
+    workspace.mkdir(parents=True, exist_ok=True)
+    for name in SOURCES if args.backend == "all" else [args.backend]:
+        url, commit = SOURCES[name]
+        root = workspace / name
+        if root.exists():
+            raise FileExistsError(f"Use a fresh workspace: {root}")
+        run("git", "clone", "--no-checkout", url, str(root))
+        run("git", "checkout", "--detach", commit, cwd=root)
+        run("git", "submodule", "update", "--init", "--recursive", cwd=root)
+        PATCHES[name](root)
+        if args.wheel_dir:
+            wheel_dir = args.wheel_dir.resolve()
+            wheel_dir.mkdir(parents=True, exist_ok=True)
+            run(sys.executable, "-m", "pip", "wheel", "--no-deps",
+                "--wheel-dir", str(wheel_dir), str(root))
+
+if __name__ == "__main__":
+    main()

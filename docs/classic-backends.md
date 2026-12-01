@@ -1,0 +1,39 @@
+# 经典算法接入专项（草稿）
+
+目标：基于开源核心接入 DenseCRF、Instant Meshes、xatlas-python、LKH；保留原始算法与出处，不另写替代算法。C++20、Clang 优先、不引入 Boost。现有 main 为 C++17；本专项不擅自改变已发布模块的编译配置。
+
+## 第一阶段：固定源码、修复明确缺陷、独立验收
+
+`scripts/classic_backends.py` 固定四个上游提交，并在干净工作目录上执行可审查的源码补丁。保留上游 LICENSE；暂不将外部包加入默认依赖，不声称已完成正式集成。
+
+| 算法 | 参考实现 | 首批补丁 | 待处理 |
+|---|---|---|---|
+| DenseCRF | lucasb-eyer/pydensecrf | 维度、非有限 unary/feature、迭代检查 | Eigen/Cython ABI、晶格索引溢出、所有权、重复调用；迁移 pybind11 |
+| Instant Meshes | greenbrettmichael/pyinstantmeshes + 原核心 | 网格索引、重复索引、有限值、临时 OBJ 精度及写入错误 | 无文件内存入口、唯一私有临时目录、exit/assert、非流形/自交压力、旧 TBB |
+| xatlas | mworchel/xatlas-python + jpcy/xatlas | 空数据、索引、有限值、空 atlas、图像下标 | forcecast 截断、RAII、重复 generate、并行及各属性边界 |
+| LKH | fikisipi/elkai (LKH 3.0.8) | CPython 借用引用、错误清理、空 tour、分配失败 | setjmp 全局状态、原生分配清理、整数范围、异常退出、deprecated solver |
+
+LKH/elkai 的上游许可限制非商业用途；不是 OSI 意义上的开源许可。仅用于研究，未经许可核对不得包含在公开或商业发行物中。其余库也须保留完整许可与第三方声明。
+
+## 验证
+
+使用独立虚拟环境，逐个构建而不是并行把四个库打包进主库：
+
+```bash
+python scripts/classic_backends.py xatlas --workspace /tmp/sindre-classics --wheel-dir /tmp/sindre-wheels
+python -m pip install --no-index --find-links /tmp/sindre-wheels xatlas
+python scripts/classic_backend_smoke.py xatlas
+```
+
+其它 backend 参数：densecrf、instant_meshes、lkh。每次重新准备源码必须使用空目录。Windows 采用对应的绝对路径。
+
+## 合入正式模块的门槛
+
+- Windows / manylinux CPython 3.12、3.13、3.14 实际构建和安装。
+- ASan/UBSan、无崩溃输入、1,000 次重复调用、并发、超时、RSS 以及有效输出验证。
+- 检查 64 位索引到 32 位的转换、非连续数组、NaN/Inf、空数组、极端规模、分配失败。
+- 不隐式补洞、修复、自交处理或改标签。算法异常必须可见；隔离只能兜底，不代表原生缺陷已修复。
+- 与原版相同输入比较精度、拓扑、耗时、内存。真实数据通过本地测试，病例不提交公共仓库。
+- 正式版本使用自带固定源码的 wheel/sdist，核心 C/C++ 接入 CMake，避免运行时下载或依赖外部 Python 绑定。若旧 C/TBB 不能直接使用 C++20，独立目标处理并记录例外。
+
+本草稿尚未完成原生构建、Sanitizer、稳定性验收或正式 API，不能视为生产版本。
