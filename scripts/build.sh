@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Linux 本地构建、安装及回归测试，默认使用 Clang 18。
 set -euo pipefail
 TASK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$TASK_ROOT"

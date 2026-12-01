@@ -1,4 +1,6 @@
-"""Reproducible solver baseline; run against an installed wheel on Linux."""
+"""可复现的原生求解器性能基准。
+
+在 Linux 已安装的库上运行，按独立子进程验证正确性、耗时与峰值内存。"""
 import argparse
 import json
 import os
@@ -14,6 +16,16 @@ METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'srmp_general', 'region_push
 
 
 def case(method, size, repeats):
+    """构造固定随机输入并测量指定求解器。
+    
+    Args:
+        method: 求解器名称。
+        size: 请求节点数。
+        repeats: 重复测量次数。
+    
+    Returns:
+        正确性、耗时及峰值 RSS 的字典。
+    """
     rng = np.random.default_rng(20261202)
     if method in ('region_push_relabel','touch_expand'):
         from sindre_bind import optimization
@@ -23,12 +35,32 @@ def case(method, size, repeats):
         if method=='region_push_relabel':
             source=(1-target)*20; sink=target*20
             weights=[np.ones(tuple(s-(j==axis) for j,s in enumerate(shape)),dtype=np.int64) for axis in range(3)]
-            def solve(): return optimization.region_push_relabel.solve(source,sink,weights)
+            def solve():
+                """运行当前场景指定的求解器。
+                
+                Returns:
+                    原生标签或优化结果。
+                """
+                return optimization.region_push_relabel.solve(source,sink,weights)
         else:
             terminal=(2*target-1)*20
-            def solve(): return optimization.touch_expand.solve(terminal,1)
+            def solve():
+                """运行当前场景指定的求解器。
+                
+                Returns:
+                    原生标签或优化结果。
+                """
+                return optimization.touch_expand.solve(terminal,1)
         expected=sum(int(np.count_nonzero(np.diff(target,axis=a))) for a in range(3))
         def verify(r):
+            """核对标签和可用的原始能量指标。
+            
+            Args:
+                r: 当前求解器的返回结果。
+            
+            Returns:
+                能量指标字典。
+            """
             assert np.array_equal(r.labels,target), method
             assert r.energy==expected, (r.energy,expected)
             return {'energy':float(r.energy)}
@@ -43,8 +75,22 @@ def case(method, size, repeats):
         smooth=np.array([[0,1],[1,0]],dtype=np.int64)
         expected=int(np.count_nonzero(np.diff(target)))
         if method=='gco':
-            def solve(): return gco.cut_general_graph(edges,weights,unary,smooth)
+            def solve():
+                """运行当前场景指定的求解器。
+                
+                Returns:
+                    原生标签或优化结果。
+                """
+                return gco.cut_general_graph(edges,weights,unary,smooth)
             def verify(r):
+                """核对标签和可用的原始能量指标。
+                
+                Args:
+                    r: 当前求解器的返回结果。
+                
+                Returns:
+                    能量指标字典。
+                """
                 assert np.array_equal(r,target)
                 return {'energy':expected}
         else:
@@ -54,12 +100,38 @@ def case(method, size, repeats):
                 from sindre_bind.optimization import srmp
                 u=unary.astype(np.float64); w=weights.astype(np.float64); p=smooth.astype(np.float64)
                 if method=='srmp':
-                    def solve(): return srmp.solve_pairwise(u,edges,w,p)
+                    def solve():
+                        """运行当前场景指定的求解器。
+                        
+                        Returns:
+                            原生标签或优化结果。
+                        """
+                        return srmp.solve_pairwise(u,edges,w,p)
                 else:
-                    def solve(): return srmp.solve(u,((edge,weight*p) for edge,weight in zip(edges,w)))
+                    def solve():
+                        """运行当前场景指定的求解器。
+                        
+                        Returns:
+                            原生标签或优化结果。
+                        """
+                        return srmp.solve(u,((edge,weight*p) for edge,weight in zip(edges,w)))
             else:
-                def solve(): return problem.solve(method=method)
+                def solve():
+                    """运行当前场景指定的求解器。
+                    
+                    Returns:
+                        原生标签或优化结果。
+                    """
+                    return problem.solve(method=method)
             def verify(r):
+                """核对标签和可用的原始能量指标。
+                
+                Args:
+                    r: 当前求解器的返回结果。
+                
+                Returns:
+                    能量指标字典。
+                """
                 assert np.array_equal(r.labels,target), method
                 assert r.energy==expected,(r.energy,expected)
                 if r.lower_bound is not None: assert r.lower_bound<=r.energy+1e-7
@@ -78,6 +150,7 @@ def case(method, size, repeats):
 
 
 def main():
+    """解析基准参数并隔离运行各测试，输出 JSON 报告。"""
     p=argparse.ArgumentParser()
     p.add_argument('--sizes',nargs='+',type=int,default=[1000,10000])
     p.add_argument('--methods',nargs='+',choices=METHODS,default=list(METHODS))
@@ -105,7 +178,7 @@ def main():
             print(json.dumps(row),flush=True)
     report={'python':sys.version,'platform':platform.platform(),'numpy':np.__version__,
             'compiler':a.compiler,'commit':os.environ.get('GITHUB_SHA'),'results':results}
-    # Compare both SRMP entry points on this same runner and input, not different CI machines.
+    # 在同一机器、同一输入下比较 SRMP 两个入口。
     comparison=[]
     for size in a.sizes:
         old=next((r for r in results if r['method']=='srmp_general' and r['requested_size']==size and r['status']=='passed'),None)
