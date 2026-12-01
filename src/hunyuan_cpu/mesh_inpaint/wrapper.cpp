@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -42,12 +43,16 @@ static Graph build_graph(const F32& positions, const I64& faces) {
     pairs.reserve(nf*6);
     const auto* f = faces.data();
     for (size_t i = 0; i < nf; ++i) {
-        for (size_t k = 0; k < 3; ++k)
-            if (f[3*i+k] < 0 || static_cast<uint64_t>(f[3*i+k]) >= n)
-                throw py::value_error("face index out of range");
+        Id ids[3];
         for (size_t k = 0; k < 3; ++k) {
-            const auto a=static_cast<Id>(f[3*i+k]);
-            const auto b=static_cast<Id>(f[3*i+(k+1)%3]);
+            const auto index = f[3*i+k];
+            if (index < 0 || static_cast<uint64_t>(index) >= n)
+                throw py::value_error("face index out of range");
+            ids[k] = static_cast<Id>(index);
+        }
+        for (size_t k = 0; k < 3; ++k) {
+            const auto a=ids[k];
+            const auto b=ids[(k+1)%3];
             if (a != b) { pairs.emplace_back(a,b); pairs.emplace_back(b,a); }
         }
     }
@@ -189,7 +194,9 @@ static py::tuple from_texture(const F32& texture, const U8& known, const F32& po
     for(py::ssize_t i=0;i<faces.size();++i) {
         const auto ui=uv_faces.data()[i];
         if(ui<0||static_cast<uint64_t>(ui)>=pixels.size()) throw py::value_error("UV face index out of range");
-        corners.emplace_back(static_cast<size_t>(faces.data()[i]),pixels[static_cast<size_t>(ui)]);
+        const auto vi=faces.data()[i];
+        if(vi<0||static_cast<uint64_t>(vi)>=n) throw py::value_error("face index out of range");
+        corners.emplace_back(static_cast<size_t>(vi),pixels[static_cast<size_t>(ui)]);
     }
     std::sort(corners.begin(),corners.end());
     corners.erase(std::unique(corners.begin(),corners.end()),corners.end());
