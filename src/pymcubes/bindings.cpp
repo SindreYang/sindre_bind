@@ -1,3 +1,5 @@
+// PyMCubes 原生绑定：有限标量场校验、等值面提取、NumPy 输出。
+// 上游算法与许可见 upstream/，维护封装使用 C++20。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include "upstream/marchingcubes.h"
@@ -11,6 +13,9 @@
 
 namespace py = pybind11;
 
+// 从连续标量场快照提取等值面；计算阶段释放 GIL。
+// Args: input 为三维数组，level 为等值面阈值。
+// Returns: 独立顶点与三角面数组。
 template<class T>
 py::tuple extract(py::array_t<T, py::array::c_style | py::array::forcecast> input, double level) {
     const auto nx = input.shape(0), ny = input.shape(1), nz = input.shape(2);
@@ -56,6 +61,9 @@ py::tuple extract(py::array_t<T, py::array::c_style | py::array::forcecast> inpu
     return py::make_tuple(v, f);
 }
 
+// 校验数组形状、类型及阈值，并分派 float32 / float64 路径。
+// Args: volume 为三维数值数组；level 为有限阈值。
+// Returns: 顶点及三角面。
 py::tuple marching_cubes(py::array volume, double level) {
     if (volume.ndim() != 3) throw py::value_error("volume must be a 3D array");
     if (!std::isfinite(level)) throw py::value_error("level must be finite");
@@ -70,5 +78,6 @@ py::tuple marching_cubes(py::array volume, double level) {
     return extract<double>(volume.cast<py::array_t<double, py::array::c_style | py::array::forcecast>>(), level);
 }
 PYBIND11_MODULE(_pymcubes, m) {
-    m.def("marching_cubes", &marching_cubes, py::arg("volume"), py::arg("level") = 0.0);
+    m.def("marching_cubes", &marching_cubes, py::arg("volume"), py::arg("level") = 0.0,
+          "提取三维标量场等值面，返回 float64 顶点及 int64 面索引。");
 }

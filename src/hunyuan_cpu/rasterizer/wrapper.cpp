@@ -1,3 +1,4 @@
+// CPU 光栅化及像素属性反投影原生模块，独立于图形上下文。
 // Modified CPU-only rasterizer from Tencent Hunyuan3D-2.1.
 // Upstream blobs: rasterizer.cpp b3ff69f5abe309be2784303d384524774708c2a3; rasterizer.h cf4f9870bda0714763e4236f85293ca7cef7d51f.
 // See ../LICENSE and ../NOTICE. Retains triangle bounding box and signed-area
@@ -18,7 +19,9 @@
 namespace py = pybind11;
 using F64 = py::array_t<double, py::array::c_style | py::array::forcecast>;
 using I64 = py::array_t<int64_t, py::array::c_style>;
+// 投影后的顶点及齐次坐标倒数。
 struct Vertex { double x,y,z,invw; bool front; };
+// 三角面像素包围盒、原始索引与裁剪映射。
 struct Triangle {
     std::array<Vertex,3> v;
     double inv_area;
@@ -83,6 +86,8 @@ static Vertex project(const std::array<double,4>& p,int width,int height) {
         throw py::value_error("unrepresentable perspective projection");
     return {(x*.5+.5)*(width-1)+.5,(y*.5+.5)*(height-1)+.5,z,invw,true};
 }
+// 校验输入、裁剪并生成可光栅化的三角面。
+// Args: clip, faces, width, height。Returns: 投影三角面和重心映射。
 static Prepared prepare(const F64& clip,const I64& faces,int width,int height) {
     if(clip.ndim()!=2||clip.shape(1)!=4) throw py::value_error("clip_vertices must have shape (N,4)");
     if(faces.ndim()!=2||faces.shape(1)!=3) throw py::value_error("faces must have shape (M,3)");
@@ -200,6 +205,9 @@ static void render_band(const std::vector<Triangle>& ts,const std::vector<Mappin
         }
     }
 }
+// 光栅化入口，独立行带并行写入。
+// Args: clip, faces, width, height, threads, max_pixels。
+// Returns: 面索引、重心坐标与归一化深度。
 static py::tuple rasterize(const F64& clip,const I64& faces,int width,int height,int threads,size_t max_pixels) {
     if(width<2||height<2) throw py::value_error("width and height must be >= 2");
     if(threads<0||threads>32) throw py::value_error("threads must be in [0,32]");
@@ -246,6 +254,8 @@ static py::tuple rasterize(const F64& clip,const I64& faces,int width,int height
 // 直接遍历像素与三个顶点，不构建 (H*W,3,C) 临时数组。
 using I32 = py::array_t<int32_t, py::array::c_style>;
 using F32 = py::array_t<float, py::array::c_style>;
+// Args: face_id, bary, faces, image, confidence, vertex_count, max_output_bytes。
+// Returns: float64 未归一化顶点属性和累积权重。
 static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64& faces,
                                    const F32& image,const F32& confidence,
                                    py::ssize_t vertex_count,size_t max_output_bytes) {

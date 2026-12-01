@@ -1,4 +1,4 @@
-"""CPU PyMCubes isosurface extraction, in array-axis order."""
+"""CPU 等值面提取与可选体素平滑，坐标顺序与 NumPy 数组轴一致。"""
 import numpy as np
 from ._pymcubes import marching_cubes as _marching_cubes
 from ._pymcubes_smoothing import smooth, smooth_gaussian, smooth_constrained, signed_distance_function
@@ -8,9 +8,16 @@ __all__ = ["marching_cubes", "sdf_to_mesh", "tsdf_to_mesh", "voxel_to_mesh",
            "smooth_constrained", "signed_distance_function"]
 
 def marching_cubes(volume, level=0.0, *, spacing=(1., 1., 1.), origin=(0., 0., 0.)):
-    """Return independent (V,3) float64 vertices and (F,3) int64 faces.
-    Coordinates follow NumPy axis order. No topology repair is performed.
-    Do not mutate inputs concurrently during the initial snapshot.
+    """从三维标量场提取指定等值面，不执行网格修复。
+
+    Args:
+        volume: 三维有限实数或布尔数组。
+        level: 等值面阈值，使用 double 精度。
+        spacing: 三个轴的正体素间距。
+        origin: 三个轴的原点坐标。
+
+    Returns:
+        独立的 float64 顶点 (V,3) 与 int64 三角面 (F,3)。
     """
     spacing = np.asarray(spacing, dtype=np.float64)
     origin = np.asarray(origin, dtype=np.float64)
@@ -25,23 +32,60 @@ def marching_cubes(volume, level=0.0, *, spacing=(1., 1., 1.), origin=(0., 0., 0
     return v, f
 
 def sdf_to_mesh(sdf, level=0.0, **kwargs):
+    """从有符号距离场提取网格。
+
+    Args:
+        sdf: 三维有符号距离场。
+        level: 等值面阈值。
+        **kwargs: 传给 marching_cubes 的坐标参数。
+
+    Returns:
+        顶点与三角面数组。
+    """
     return marching_cubes(sdf, level, **kwargs)
 
 tsdf_to_mesh = sdf_to_mesh
 volume_to_mesh = marching_cubes
 
 def voxel_to_mesh(voxels, **kwargs):
-    """Extract the 0.5 contour of a binary occupancy volume."""
+    """提取二值占据体素的 0.5 等值面。
+
+    Args:
+        voxels: 有限三维数值或布尔数组，非零表示占据。
+        **kwargs: 传给 marching_cubes 的坐标参数。
+
+    Returns:
+        顶点与三角面数组。
+    """
     voxels = np.asarray(voxels)
     if voxels.dtype.kind not in "biuf" or (voxels.dtype.kind=="f" and not np.isfinite(voxels).all()):
         raise ValueError("voxels must be finite real numeric or boolean")
     return marching_cubes(voxels.astype(bool,copy=False), 0.5, **kwargs)
 
 def occupancy_to_mesh(occupancy, level=0.5, **kwargs):
+    """从连续占据场提取指定等值面。
+
+    Args:
+        occupancy: 三维占据概率或标量数组。
+        level: 等值面阈值。
+        **kwargs: 坐标参数。
+
+    Returns:
+        顶点与三角面数组。
+    """
     return marching_cubes(occupancy, level, **kwargs)
 
 def labels_to_mesh(labels, values=None, **kwargs):
-    """Extract each requested non-background integer label independently."""
+    """逐个提取离散标签的二值等值面。
+
+    Args:
+        labels: 三维整数标签数组。
+        values: 指定标签列表；默认全部非零标签。
+        **kwargs: 坐标参数。
+
+    Returns:
+        标签到 (vertices, faces) 的字典。
+    """
     labels = np.asarray(labels)
     if labels.dtype.kind not in "iub" or labels.ndim != 3:
         raise ValueError("labels must be a 3D integer array")
@@ -54,7 +98,18 @@ def labels_to_mesh(labels, values=None, **kwargs):
     return {int(label): voxel_to_mesh(labels == label, **kwargs) for label in values}
 
 def marching_cubes_func(lower, upper, shape, function, level=0.0):
-    """Sample a vectorized NumPy function on a regular grid, then extract."""
+    """采样向量化函数并提取规则网格上的等值面。
+
+    Args:
+        lower: 三维采样下界。
+        upper: 三维采样上界。
+        shape: 三个轴的采样点数，均至少为 2。
+        function: 支持 NumPy 广播的标量场函数。
+        level: 等值面阈值。
+
+    Returns:
+        物理坐标中的顶点与三角面。
+    """
     lower, upper = np.asarray(lower, float), np.asarray(upper, float)
     if lower.shape != (3,) or upper.shape != (3,) or not np.isfinite([lower, upper]).all() or np.any(upper <= lower):
         raise ValueError("bounds must be finite, strictly increasing (3,) vectors")

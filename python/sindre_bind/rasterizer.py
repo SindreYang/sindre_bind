@@ -1,4 +1,4 @@
-"""CPU rasterization for geometry and AI preprocessing; no graphics context."""
+"""纯 CPU 光栅化、连续属性渲染、反投影和 UV 烘焙，无需图形上下文。"""
 from dataclasses import dataclass
 import numpy as np
 from . import _rasterizer
@@ -11,19 +11,35 @@ def _faces(faces):
 
 @dataclass(frozen=True)
 class RasterResult:
+    """光栅化结果。
+
+    Attributes:
+        face_id: int32 面索引图，背景为 -1。
+        barycentric: 原始三角面透视校正重心坐标 (H,W,3)。
+        depth: float64 归一化深度，背景为 inf。
+    """
     face_id: np.ndarray
     barycentric: np.ndarray
     depth: np.ndarray
 
     @property
     def mask(self):
+        """返回有效像素的布尔掩码。"""
         return self.face_id>=0
 
 def rasterize(clip_vertices,faces,width,height,*,threads=0,max_pixels=16777216):
-    """Clip-space (N,4) homogeneous vertices, pixel-center NDC convention.
-    Row zero is NDC y=-1, face_id=-1 and depth=inf on background.
-    Depth is NDC z mapped to [0,1]. Camera-crossing triangles are clipped in homogeneous coordinates;
-    barycentrics always refer to the original triangle.
+    """将齐次裁剪坐标中的网格光栅化；保留原始面索引。
+
+    Args:
+        clip_vertices: 齐次坐标 (N,4)，支持跨相机平面裁剪。
+        faces: 三角面索引 (M,3)。
+        width: 图像宽度。
+        height: 图像高度。
+        threads: 线程数，0 自动选择。
+        max_pixels: 像素数量上限。
+
+    Returns:
+        RasterResult；第 0 行对应 NDC y=-1，深度范围 [0,1]。
     """
     v=np.asarray(clip_vertices)
     if v.dtype.kind not in "fiu":
@@ -31,13 +47,34 @@ def rasterize(clip_vertices,faces,width,height,*,threads=0,max_pixels=16777216):
     return RasterResult(*_rasterizer.rasterize(np.require(v,dtype=np.float64,requirements=["C","A"]),_faces(faces),width,height,threads,max_pixels))
 
 def get_visible_faces(result):
+    """返回至少覆盖一个有效像素的原始面索引。"""
     return np.unique(result.face_id[result.mask])
 
 def get_visible_vertices(result,faces):
+    """获取可见三角面关联的顶点。
+
+    Args:
+        result: 光栅化结果。
+        faces: 原始三角面索引。
+
+    Returns:
+        去重后的顶点索引；不等价于逐顶点遮挡检测。
+    """
     return np.unique(_faces(faces)[get_visible_faces(result)])
 
 def interpolate(result,faces,attributes,*,background=0,max_output_bytes=1073741824):
-    """Perspective-correct vertex attributes; bounded temporary gathers."""
+    """使用透视校正重心坐标插值连续顶点属性。
+
+    Args:
+        result: 光栅化结果。
+        faces: 原始三角面索引。
+        attributes: 顶点标量或多通道属性。
+        background: 背景填充值。
+        max_output_bytes: 输出字节上限。
+
+    Returns:
+        连续属性图像。
+    """
     f=_faces(faces)
     a=np.asarray(attributes)
     scalar=a.ndim==1
@@ -68,14 +105,30 @@ def interpolate(result,faces,attributes,*,background=0,max_output_bytes=10737418
     out=out.reshape(result.face_id.shape+(channels,))
     return out[...,0] if scalar else out
 
-def render_depth(result): return result.depth
-def render_mask(result): return result.mask
-def render_face_id(result): return result.face_id
+def render_depth(result):
+    """返回归一化深度图，背景为 inf。"""
+    return result.depth
+def render_mask(result):
+    """返回有效像素掩码。"""
+    return result.mask
+def render_face_id(result):
+    """返回原始三角面索引图。"""
+    return result.face_id
 render_attributes=interpolate
 render_position=interpolate
 render_vertex_color=interpolate
 
 def render_normal(result,faces,normals):
+    """渲染连续顶点法线并归一化。
+
+    Args:
+        result: 光栅化结果。
+        faces: 原始三角面索引。
+        normals: 顶点法线 (N,3)。
+
+    Returns:
+        单位法线图，零向量和背景保持零。
+    """
     normals=np.asarray(normals)
     if normals.ndim!=2 or normals.shape[1]!=3:
         raise ValueError("normals must have shape (N,3)")
@@ -84,7 +137,17 @@ def render_normal(result,faces,normals):
     return np.divide(n,norm,out=np.zeros_like(n),where=norm>0)
 
 def render_labels(result,faces,labels,*,background=-1):
-    """Nearest barycentric corner, never interpolate discrete IDs."""
+    """选择重心权重最大的顶点标签，不插值离散整数。
+
+    Args:
+        result: 光栅化结果。
+        faces: 原始三角面索引。
+        labels: 一维整数顶点标签。
+        background: 背景整数标签。
+
+    Returns:
+        int64 标签图。
+    """
     f=_faces(faces)
     labels=np.asarray(labels)
     if labels.ndim!=1 or labels.dtype.kind not in "iub":
@@ -105,7 +168,18 @@ def render_labels(result,faces,labels,*,background=-1):
     return out
 
 def render_texture(result,uv_faces,uv,texture,*,background=0):
-    """Bilinear UV sampling; v=0 at bottom, UV corners may have separate indices."""
+    """按透视校正 UV 双线性采样纹理，v=0 对应底部。
+
+    Args:
+        result: 光栅化结果。
+        uv_faces: UV 三角面索引。
+        uv: 独立 UV 坐标 (T,2)。
+        texture: 纹理数组 (H,W,C)。
+        background: 背景填充值。
+
+    Returns:
+        连续纹理采样图。
+    """
     uv=np.asarray(uv)
     texture=np.asarray(texture)
     if uv.ndim!=2 or uv.shape[1]!=2 or not np.isfinite(uv).all() or np.any((uv<0)|(uv>1)):

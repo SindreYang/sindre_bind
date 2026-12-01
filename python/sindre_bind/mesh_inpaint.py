@@ -1,4 +1,4 @@
-"""CPU mesh attributes and UV-corner inpainting (Hunyuan research backend)."""
+"""CPU 网格属性、离散标签、概率与 UV 顶点采样补全。"""
 import numpy as np
 from . import _mesh_inpaint as _native
 
@@ -33,9 +33,18 @@ def _iterations(method, iterations):
     return int(iterations)
 
 def inpaint_vertex_attributes(vertices,faces,attributes,known,*,method="forward",iterations=None):
-    """Fill unknown rows; return values and status (0 unresolved, 1 known, 2 inferred).
-    Known attributes are preserved in float32. Unseeded components remain zero/status 0.
-    Do not mutate input buffers concurrently during a call.
+    """沿网格边传播连续属性，固定原始已知属性。
+
+    Args:
+        vertices: 顶点坐标 (N,3)。
+        faces: 三角面索引 (M,3)。
+        attributes: 顶点标量或多通道属性。
+        known: 已知顶点掩码。
+        method: forward 或 smooth。
+        iterations: 可选平滑次数。
+
+    Returns:
+        float32 属性及状态（0 未补全、1 已知、2 推断）。
     """
     a=_values(attributes)
     scalar=a.ndim==1
@@ -44,12 +53,40 @@ def inpaint_vertex_attributes(vertices,faces,attributes,known,*,method="forward"
     return (v[:,0] if scalar else v),m
 
 def inpaint_texture(texture,mask,vertices,uv,faces,uv_faces,*,method="forward",iterations=None):
-    """Fill missing UV-corner samples, not arbitrary interior image holes."""
+    """补全 UV 顶点对应的缺失纹理像素，不填充一般图像内部孔洞。
+
+    Args:
+        texture: 纹理数组 (H,W,C)。
+        mask: 已知像素掩码 (H,W)。
+        vertices: 三维顶点。
+        uv: 独立 UV 坐标。
+        faces: 原始三角面索引。
+        uv_faces: UV 三角面索引。
+        method: forward 或 smooth。
+        iterations: 可选平滑次数。
+
+    Returns:
+        新纹理及 0/255 像素掩码。
+    """
     return _native.from_texture(_values(texture),_texture_mask(mask),_values(vertices),_values(uv),
         _indices(faces),_indices(uv_faces),_iterations(method,iterations),True)
 
 def inpaint_vertex_colors(texture,mask,vertices,uv,faces,uv_faces,*,method="forward",iterations=None):
-    """Sample texture into vertex attributes and propagate unknown samples."""
+    """将纹理采样为顶点属性并补全缺失顶点。
+
+    Args:
+        texture: 纹理数组 (H,W,C)。
+        mask: 已知像素掩码。
+        vertices: 三维顶点。
+        uv: 独立 UV 坐标。
+        faces: 几何三角面。
+        uv_faces: UV 三角面。
+        method: forward 或 smooth。
+        iterations: 可选平滑次数。
+
+    Returns:
+        顶点颜色及补全状态。
+    """
     return _native.from_texture(_values(texture),_texture_mask(mask),_values(vertices),_values(uv),
         _indices(faces),_indices(uv_faces),_iterations(method,iterations),False)
 

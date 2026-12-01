@@ -1,3 +1,4 @@
+// 网格属性补全原生模块：CSR 邻接、分层传播、离散标签投票及纹理采样。
 // Modified from Tencent Hunyuan3D-2.1 mesh_inpaint_processor.cpp, blob 25678713d95eb185b39a0fc6a3c88910e61f32bf.
 // See ../LICENSE and ../NOTICE. The upstream forward propagation is retained,
 // with undirected deduplicated adjacency, layer-synchronous weights, and flat storage.
@@ -24,7 +25,9 @@ template<class T> static void aligned(const T* p) {
     if (reinterpret_cast<std::uintptr_t>(p)%alignof(T))
         throw py::value_error("unaligned native input; use the public wrapper");
 }
+// 加权有向邻接边；同一无向边保存两个方向。
 struct Edge { Id v; double weight; };
+// CSR 邻接图，offsets 保存每个节点的边区间。
 struct Graph {
     std::vector<size_t> offsets;
     std::vector<Edge> edges;
@@ -34,6 +37,8 @@ static void matrix(const py::array& a, py::ssize_t cols, const char* name) {
     if (a.ndim() != 2 || a.shape(1) != cols)
         throw py::value_error(std::string(name) + " has invalid shape");
 }
+// 构造去重的顶点邻接图；边权为距离平方倒数。
+// Args: positions 顶点，faces 三角面。Returns: CSR 图。
 static Graph build_graph(const F32& positions, const I64& faces) {
     matrix(positions, 3, "positions");
     matrix(faces, 3, "faces");
@@ -190,6 +195,9 @@ static void smooth(const Graph& g, float* values, const uint8_t* mask, size_t n,
         std::copy(next.begin(),next.end(),values);
     }
 }
+// 补全顶点或面连续属性，保持已知数据不变。
+// Args: positions, faces, attributes, known, smooth_iterations, face_domain。
+// Returns: 补全属性及状态。
 static py::tuple inpaint(const F32& positions, const I64& faces, const F32& attributes,
                          const U8& known, unsigned smooth_iterations, bool face_domain=false) {
     matrix(positions,3,"positions"); matrix(faces,3,"faces");
@@ -224,6 +232,8 @@ static py::tuple inpaint(const F32& positions, const I64& faces, const F32& attr
 
 // Texture mapping: sample UV corners, average multiple known seam samples,
 // then fill only previously unknown texels at UV corners.
+// Args: texture, known 为纹理及掩码；positions, uv, faces, uv_faces 为几何映射。
+// Returns: 纹理或顶点属性，以及对应的补全状态。
 static py::tuple from_texture(const F32& texture, const U8& known, const F32& positions,
                               const F32& uv, const I64& faces, const I64& uv_faces,
                               unsigned smooth_iterations, bool return_texture) {
@@ -297,6 +307,8 @@ static py::tuple from_texture(const F32& texture, const U8& known, const F32& po
     return py::make_tuple(tex,texmask);
 }
 // 离散标签只参与加权投票，不转换为浮点数或构造稠密 one-hot 数组。
+// Args: positions, faces, labels, known, unknown, face_domain。
+// Returns: int64 标签和状态，不进行浮点标签插值。
 static py::tuple inpaint_labels(const F32& positions,const I64& faces,const I64& labels,
                                const U8& known,int64_t unknown,bool face_domain) {
     matrix(positions,3,"positions"); matrix(faces,3,"faces");
