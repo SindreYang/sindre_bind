@@ -85,3 +85,41 @@ def test_double_isovalue_precision():
     np.testing.assert_allclose(v[:,0],level,rtol=0,atol=1e-15)
     np.testing.assert_allclose(v32[:,0],rounded,rtol=0,atol=1e-15)
     assert np.max(np.abs(v[:,0]-v32[:,0]))>1e-9
+
+def test_smoothing_gaussian_and_distance():
+    scipy=pytest.importorskip("scipy")
+    from scipy.ndimage import gaussian_filter
+    a=np.zeros((12,13,14),bool); a[3:9,3:10,3:11]=True
+    d,border,band=mc.signed_distance_function(a,2)
+    assert (d[a]>0).all() and (d[~a]<0).all()
+    assert np.array_equal(border,np.abs(d)<1)
+    assert np.array_equal(band,np.abs(d)<=2)
+    np.testing.assert_allclose(mc.smooth_gaussian(a,1.2),gaussian_filter(a.astype(float)-.5,1.2),atol=1e-14)
+    v,f=mc.marching_cubes(mc.smooth(a,method="gaussian",sigma=1.2))
+    assert len(v)>0 and len(f)>0
+
+@pytest.mark.parametrize("shape",[(13,15),(11,13,15)])
+def test_constrained_preserves_sign(shape):
+    pytest.importorskip("scipy")
+    a=np.zeros(shape,bool); a[tuple(slice(3,-3) for _ in shape)]=True
+    d=mc.smooth_constrained(a,max_iters=30)
+    assert np.isfinite(d).all()
+    assert (d[a]>=0).all() and (d[~a]<=0).all()
+    assert np.any(d[a]>0) and np.any(d[~a]<0)
+
+@pytest.mark.parametrize("value",[0,1])
+def test_smoothing_constant(value):
+    pytest.importorskip("scipy")
+    a=np.full((4,4,4),value)
+    d,border,band=mc.signed_distance_function(a)
+    assert not border.any() and not band.any()
+    np.testing.assert_array_equal(mc.smooth_constrained(a),np.full(a.shape,value-.5))
+    assert not len(mc.marching_cubes(d)[1])
+
+def test_smoothing_invalid_budget_and_input():
+    pytest.importorskip("scipy")
+    a=np.zeros((5,5,5)); a[2]=1
+    with pytest.raises(ValueError): mc.smooth_constrained(a,max_band_voxels=1)
+    with pytest.raises(ValueError): mc.smooth_gaussian(a,-1)
+    with pytest.raises(ValueError): mc.smooth(a+.1)
+    with pytest.raises(ValueError): mc.smooth_constrained(a,max_iters=-1)
