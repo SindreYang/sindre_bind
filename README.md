@@ -5,13 +5,17 @@ Python 与 C++ 混合工具库，提供网格修复、图割优化和经过认�
 支持 Windows / Linux 64 位；CI 构建和测试 CPython 3.12、3.13、3.14 的 x64 安装包。
 不提供自由线程 Python、32 位或 macOS 安装包。
 
+## 开发原则
+
+C++20、Clang 优先开发、稳定与不崩溃优先；算法正确性和原生进程安全是验收门槛。正式发布按平台固定工具链，详见 [项目开发原则](docs/design-principles.md)。
+
 ## 安装
 
 ```bash
 pip install sindre_bind
 ```
 
-从源码安装需要 C++17 编译器（Windows 使用 Visual Studio C++ Build Tools，Linux 使用 GCC/Clang）。
+从源码安装需要支持 C++20 的编译器（建议 Windows Visual Studio 2022 C++ Build Tools、Linux GCC 11+ 或 Clang 14+）。预编译 Linux wheel 使用 manylinux_2_28 构建环境；C++20 源码标准不代表自动满足旧系统的运行时 ABI，兼容性以 wheel 检查为准。
 CMake、pybind11 和构建工具通过 PEP 517 自动安装：
 
 ```bash
@@ -21,10 +25,11 @@ python -m pytest tests -q
 ```
 
 安装包从源码构建，只携带当前 Python ABI 和平台的原生模块；不再携带预编译的跨平台二进制文件。
-三个模块独立按需导入：
+模块独立按需导入：
 
 ```python
-from sindre_bind import crypto, gco, meshfix
+from sindre_bind import crypto, meshfix, optimization
+from sindre_bind.optimization import gco
 ```
 
 ## 快速示例
@@ -67,7 +72,7 @@ v, f = mesh.to_numpy()
 
 ```python
 import numpy as np
-from sindre_bind import gco
+from sindre_bind.optimization import gco
 
 edges = np.array([[0,1], [1,2], [2,3]])
 weights = np.array([3,10,1])
@@ -84,6 +89,29 @@ labels = gco.cut_general_graph(edges, weights, unary, smooth)
 边须满足 `0 <= 起点 < 终点 < 节点数`，权重非负；空边数组合法。
 平滑矩阵须对称、非负、对角为零。`expansion` 还要求适合 alpha-expansion 的代价条件；
 非度量代价可以选择 `swap`。算法失败会抛异常，不会自动更换算法。
+
+### 统一优化接口
+
+```python
+from sindre_bind.optimization import GraphCut
+
+result = GraphCut(unary, edges, weights, smooth).solve(method="gco")
+print(result.labels, result.energy, result.elapsed_time)
+```
+
+旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
+统一成对优化接口支持 GCO、TRW-S、QPBO、LSA-TR 与 SRMP；其他求解器不接受未实现的方法名，也不会自动回退。
+TRW-S 支持非度量和非对称成对代价，直接使用浮点代价并返回能量下界：
+
+```python
+result = GraphCut(unary, edges, weights, smooth).solve(method='trws', n_iter=100)
+print(result.labels, result.energy, result.lower_bound)
+```
+
+QPBO 未确定标签为 -1，部分解的 energy 为 None；LSA-TR 支持完整二值近似解与初始标签。
+
+结果能量按原始输入计算；未提供的下界、迭代次数和收敛状态为 `None`。
+详见 [优化算法架构与候选](docs/optimization.md)。
 
 ## 加密
 
@@ -109,11 +137,12 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 ## CI/CD
 
 - 推送 `main`、Pull Request、手动运行：构建 Windows 和 manylinux 的 CPython 3.12–3.14 wheels，安装后运行回归测试。
-- Linux 额外运行 AddressSanitizer / UndefinedBehaviorSanitizer 检查。
+- Linux 开发与质量检查使用 Clang 18（Release、ASan/UBSan、clang-tidy），正式 wheel 使用 GCC；Windows 正式 wheel 使用 MSVC，并增加 clang-cl 编译验证。
+- Linux wheel 固定 manylinux_2_28，并在 Ubuntu 22.04 实际安装测试；发布须通过该检查。
 - 源码包单独重新安装、测试，防止发布的 sdist 缺少源码。
 - 推送与版本一致的 `v*` 标签：构建测试通过后创建 GitHub Release，附带 wheels 和 sdist。
 - PyPI 发布默认关闭。配置 Trusted Publisher、`pypi` 环境及仓库变量 `PYPI_PUBLISH_ENABLED=true` 后启用。
 
-详见 [开发与发布](docs/development.md) 和 [升级说明](docs/migration-1.1.md)。
+详见 [开发与发布](docs/development.md) 、[升级说明](docs/migration-1.1.md) 和 [MeshFix 迁移](docs/migration-meshfix.md)。
 
-第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/gco/src/GCO_README.TXT`。
+第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。

@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   wheels:
-    name: Wheels (${{ matrix.os }})
+    name: Wheels (${{ matrix.artifact }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -20,8 +20,16 @@ jobs:
         include:
           - os: ubuntu-24.04
             cibw-build: "cp312-* cp313-* cp314-*"
+            artifact: linux
           - os: windows-2022
             cibw-build: "cp312-win_amd64"
+            artifact: windows-cp312
+          - os: windows-2022
+            cibw-build: "cp313-win_amd64"
+            artifact: windows-cp313
+          - os: windows-2022
+            cibw-build: "cp314-win_amd64"
+            artifact: windows-cp314
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,7 +42,7 @@ jobs:
           CIBW_BUILD: ${{ matrix.cibw-build }}
       - uses: actions/upload-artifact@v4
         with:
-          name: wheels-${{ matrix.os }}
+          name: wheels-${{ matrix.artifact }}
           path: wheelhouse/*.whl
           if-no-files-found: error
   source:
@@ -57,7 +65,7 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
   sanitizers:
-    name: Native address and undefined behavior checks
+    name: Clang 18 ASan / UBSan
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -65,11 +73,142 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[test]' -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 libclang-rt-18-dev
+      - name: Build with Clang and sanitizers
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: python -m pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON -Ccmake.build-type=Debug
       - name: Run native regression tests with sanitizers
         shell: bash
         run: |
-          export LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)"
+          asan="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so)"
+          test -f "$asan"
+          export LD_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          python -m pytest tests/test_gco.py tests/test_meshfix.py -q
+          python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py -vv -s
+
+  region-grid:
+    name: Optimization-only native tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Isolate optimization from the independently maintained MeshFix module.
+      # Full Windows wheels above must still build and pass all tests.
+      - if: runner.os == 'Windows'
+        run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_BUILD_MESHFIX=OFF' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=MSVC'
+      - if: runner.os == 'Linux'
+        run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_BUILD_MESHFIX=OFF' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=GNU'
+      - run: python -c "from sindre_bind.optimization.region_push_relabel import solve"
+      - run: python -m pip install pytest-timeout
+      - run: python -m pytest tests/test_gco.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py -q --timeout=120
+
+  clang-release:
+    name: Clang 18 Release and static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CC: clang-18
+      CXX: clang++-18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 clang-tidy-18
+      - run: python -m pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON
+      - run: python -m pytest tests -q
+      - run: python -m pip install pybind11
+      - name: Analyze maintained native wrappers
+        shell: bash
+        run: |
+          cmake -S . -B build/clang-analysis -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DSINDRE_EXPECT_COMPILER=Clang -DSINDRE_BUILD_REGION_PUSH_RELABEL=ON -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          find src -name wrapper.cpp -print0 | xargs -0 -n1 clang-tidy-18 -p build/clang-analysis --checks='-*,clang-analyzer-*' --warnings-as-errors='clang-analyzer-*'
+
+  clang-cl:
+    name: Windows clang-cl compile
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pybind11
+      - name: Compile with Visual Studio ClangCL toolset
+        shell: pwsh
+        run: |
+          $pybind = python -m pybind11 --cmakedir
+          cmake -S . -B build/clang-cl -G "Visual Studio 17 2022" -A x64 -T ClangCL "-Dpybind11_DIR=$pybind" -DSINDRE_EXPECT_COMPILER=Clang -DSINDRE_BUILD_REGION_PUSH_RELABEL=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/clang-cl --config Release --parallel 2
+
+  ubuntu22-runtime:
+    name: Ubuntu 22.04 wheel runtime (Python ${{ matrix.python }})
+    needs: wheels
+    # A Windows matrix failure must not hide the Linux runtime result.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheels-linux
+          path: wheelhouse
+      - run: python -m pip install numpy cryptography pytest
+      - run: python -m pip install --no-index --no-deps --find-links wheelhouse sindre_bind
+      - name: Test installed wheel on target OS
+        run: python -m pytest tests -q
+
+  benchmarks:
+    name: Native benchmark (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: GCC
+            cc: gcc
+            cxx: g++
+            expected: GNU
+          - compiler: Clang18
+            cc: clang-18
+            cxx: clang++-18
+            expected: Clang
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: matrix.compiler == 'Clang18'
+        run: sudo apt-get update && sudo apt-get install -y clang-18
+      - run: python -m pip install . --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=${{ matrix.expected }}'
+      - name: Measure isolated native cases
+        run: python benchmarks/native_benchmark.py --compiler "${{ matrix.compiler }}" --sizes 1000 10000 100000 --repeats 3 --output benchmark.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.compiler }}
+          path: benchmark.json
+          if-no-files-found: warn

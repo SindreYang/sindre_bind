@@ -1,8 +1,26 @@
 # 开发与发布
 
+本文件说明具体构建与发布流程。所有原生模块和 PR 均须遵循 [项目开发原则](design-principles.md)：C++20、Clang 优先、稳定与进程安全优先。
+
 ## 本地检查
 
-Linux：`bash scripts/build.sh`；Windows：`scripts\build.bat`。
+所有原生模块统一要求 C++20，CMake 不允许降级为旧标准。推荐 GCC 11+、Clang 14+、MSVC 2022；仅使用实际受支持的 C++20 特性，不额外引入 Boost。Linux wheel 固定 manylinux_2_28 构建基线，保持 Ubuntu 22.04 等系统的兼容目标。
+
+工具链固定策略（本地 CMake 仍允许选择编译器）：
+
+| 用途 | 工具链 |
+| --- | --- |
+| Linux 本地开发 / CI | Clang 18 + libstdc++ |
+| Linux wheel 发布 | GCC + libstdc++，manylinux_2_28 |
+| Windows wheel 发布 | MSVC，Visual Studio 2022 |
+| Windows 补充编译 | clang-cl，Visual Studio ClangCL |
+| 原生安全检查 | Clang 18 ASan / UBSan |
+| 静态分析 | clang-tidy 18，维护的 wrapper.cpp |
+| Linux 运行兼容性 | Ubuntu 22.04 实际安装 wheel 并运行测试 |
+
+Linux：`bash scripts/build.sh` 默认选择 clang-18/clang++-18（允许通过 CC/CXX 覆盖）；Windows：`scripts\build.bat`。
+CI 和 wheel 发布通过 SINDRE_EXPECT_COMPILER 校验 C/C++ 编译器类型，正式发布禁止自动换用其他编译器。
+Windows 3.12–3.14 wheel 按 ABI 拆分任务，避免单任务编译时间过长。Ubuntu 22.04 wheel 安装测试是发布门槛。
 也可以使用当前虚拟环境运行 `python -m pip install '.[test]'` 和 `python -m pytest tests -q`。
 
 构建 wheel / sdist：
@@ -22,7 +40,7 @@ pip install . -Ccmake.define.SINDRE_BUILD_GCO=OFF
 pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 ```
 
-这两个选项默认开启。纯 Python 加密模块独立加载，可在原生模块被禁用时使用。
+以上选项默认开启。TRW-S 可使用 `-Ccmake.define.SINDRE_BUILD_TRWS=OFF` 禁用。纯 Python 加密模块独立加载，可在原生模块被禁用时使用。
 
 ## 回归测试
 
@@ -33,10 +51,10 @@ pip install . -Ccmake.define.SINDRE_BUILD_MESHFIX=OFF
 原生内存检查：
 
 ```bash
-pip install '.[test]' -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
-LD_PRELOAD="$(gcc -print-file-name=libasan.so):$(g++ -print-file-name=libstdc++.so)" \
+CC=clang-18 CXX=clang++-18 pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON -Ccmake.build-type=Debug
+LD_PRELOAD="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so):$(g++ -print-file-name=libstdc++.so)" \
 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
-python -m pytest tests/test_gco.py tests/test_meshfix.py -q
+python -m pytest tests -vv -s
 ```
 
 泄漏检测关闭是为了避免 Python/第三方解释器的进程退出缓存干扰；越界、释放后访问和未定义行为仍导致失败。
@@ -53,6 +71,15 @@ workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` �
 添加仓库变量 `PYPI_PUBLISH_ENABLED=true`。无需在仓库储存 PyPI token。
 关闭该变量不会影响 GitHub Release。默认不自动创建版本标签，不会因 main 提交而上传 PyPI。
 
+## 优化算法
+
+所有原生优化后端放在 `src/optimization/<solver>/`，对应 Python 包为
+`sindre_bind.optimization.<solver>`。各自提供 CMake 构建选项、输入检查和回归测试。
+详见 [优化算法架构与候选](optimization.md)。
+
+## 性能基准
+
+使用 `python benchmarks/native_benchmark.py --sizes 1000 10000 --repeats 3 --output benchmark.json`（Linux，须安装启用全部后端的版本）。每种算法/规模在独立子进程执行，记录预热后的中位耗时、最小/最大耗时、峰值进程 RSS 和正确性结果。CI 分别用 GCC/Clang 生成报告。不同 runner 的结果存在机器差异，不直接作为严格编译器速度比；需在同一机器同配置复测。当前是合成基线，不代表真实病例、最困难图或百万级压力验证。旧版本可使用 `--methods gco` 对照。不得以测试失败或不同目标函数的结果作为加速证据。
 
 ## MeshFix 稳定性专项
 
@@ -80,3 +107,5 @@ python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation
 
 每次输出 `STRESS_RESULT` JSON，包含操作结果、耗时、面数及可用的 RSS。
 建议上层进程设置超时并保留原始网格；若子进程崩溃，不使用未完成的输出。
+
+优化模块跨平台专项：CI 独立构建 `SINDRE_BUILD_MESHFIX=OFF` 和 `SINDRE_BUILD_REGION_PUSH_RELABEL=ON`，分别验证 GCC/MSVC，完整发行 wheel 的全库构建和回归仍为独立门槛。性能基准 CI 增加 100000 请求规模；网格规模按立方体实际体素数记录，不将独立机器耗时直接视为加速比。
