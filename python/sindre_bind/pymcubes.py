@@ -30,7 +30,10 @@ volume_to_mesh = marching_cubes
 
 def voxel_to_mesh(voxels, **kwargs):
     """Extract the 0.5 contour of a binary occupancy volume."""
-    return marching_cubes(np.asarray(voxels, dtype=bool), 0.5, **kwargs)
+    voxels = np.asarray(voxels)
+    if voxels.dtype.kind not in "biuf" or (voxels.dtype.kind=="f" and not np.isfinite(voxels).all()):
+        raise ValueError("voxels must be finite real numeric or boolean")
+    return marching_cubes(voxels.astype(bool,copy=False), 0.5, **kwargs)
 
 def occupancy_to_mesh(occupancy, level=0.5, **kwargs):
     return marching_cubes(occupancy, level, **kwargs)
@@ -43,6 +46,9 @@ def labels_to_mesh(labels, values=None, **kwargs):
     if values is None:
         values = np.unique(labels)
         values = values[values != 0]
+    values = np.asarray(values)
+    if values.ndim != 1 or values.dtype.kind not in "iub":
+        raise ValueError("values must be a one-dimensional integer array")
     return {int(label): voxel_to_mesh(labels == label, **kwargs) for label in values}
 
 def marching_cubes_func(lower, upper, shape, function, level=0.0):
