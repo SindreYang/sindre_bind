@@ -96,12 +96,12 @@ inline void PRINT_PLY_COMMENT(FILE *f)
 
 /// Returns TRUE if the two strings are equal in a case-insensitive sense /////
 
-inline bool sameString(char *a, char *b)
+inline bool sameString(const char *a, const char *b)
 {
 	int i = 0;
 	while (a[i] != '\0' && b[i] != '\0')
 	{
-		if (tolower(a[i]) != tolower(b[i])) return false;
+		if (tolower(static_cast<unsigned char>(a[i])) != tolower(static_cast<unsigned char>(b[i]))) return false;
 		i++;
 	}
 
@@ -190,9 +190,9 @@ int Basic_TMesh::load(const char *fname, const bool doupdate)
  else if (as >= EFF_HSIZE && !strncmp(header, EFF_HEADER, EFF_HSIZE)) err = loadEFF(fname);
  else if (as >= PLY_HSIZE && !strncmp(header, PLY_HEADER, PLY_HSIZE)) err = loadPLY(fname);
  else if (as >= IV_HSIZE && !strncmp(header, IV_HEADER, IV_HSIZE)) err = loadIV(fname);
- else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".obj")) err = loadOBJ(fname);
- else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) err = loadVerTri(fname);
- else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".stl")) err = loadSTL(fname);
+ else if (strlen(fname) >= 4 && sameString(fname+strlen(fname)-4, ".obj")) err = loadOBJ(fname);
+ else if (strlen(fname) >= 4 && sameString(fname+strlen(fname)-4, ".tri")) err = loadVerTri(fname);
+ else if (strlen(fname) >= 4 && sameString(fname+strlen(fname)-4, ".stl")) err = loadSTL(fname);
 
  if (!err && doupdate) eulerUpdate();
  if (!err) TMesh::setFilename(fname);
@@ -606,7 +606,7 @@ int Basic_TMesh::loadVerTri(const char *fname)
  Node *n;
  Vertex *v;
 
- if (!fname || strlen(fname) < 4 || strlen(fname) >= 4091 || !sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) return IO_UNKNOWN;
+ if (!fname || strlen(fname) < 4 || strlen(fname) >= 4091 || !sameString(fname+strlen(fname)-4, ".tri")) return IO_UNKNOWN;
 
  strcpy(triname,fname);
  strcpy(vername,fname); vername[strlen(vername)-4]='\0';

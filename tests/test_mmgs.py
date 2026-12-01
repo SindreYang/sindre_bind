@@ -169,3 +169,32 @@ print("MMGS_STRESS "+json.dumps(report),flush=True)
     assert reports,result.stdout[-4000:]
     with capsys.disabled():
         print(reports[-1],flush=True)
+
+
+@pytest.mark.parametrize("budget",[64,96])
+def test_low_memory_refinement_subprocess(budget):
+    import subprocess,sys
+    code=r"""
+import sys
+import numpy as np
+from sindre_bind import mmgs
+n=75
+x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
+v=np.column_stack((x.ravel(),y.ravel(),.1*np.sin(x.ravel()*7)*np.cos(y.ravel()*7)))
+i=np.arange(n*n).reshape(n,n)[:-1,:-1].ravel()
+f=np.vstack((np.column_stack((i,i+1,i+n+1)),np.column_stack((i,i+n+1,i+n))))
+try:
+    a,b=mmgs.remesh(v,f,hmin=.001,hmax=.003,hausd=.0005,
+                    anisotropic=True,memory_mb=int(sys.argv[1]))
+    assert len(a) and len(b) and np.isfinite(a).all() and b.min()>=0 and b.max()<len(a)
+except (ValueError,RuntimeError) as e:
+    print("CONTROLLED_FAILURE",str(e),flush=True)
+# A later independent call must still work after the failed allocation.
+a,b=mmgs.remesh(v,f,hmin=.04,hmax=.1,hausd=.005,memory_mb=64)
+assert len(a) and len(b) and np.isfinite(a).all()
+print("MMGS_LOW_MEMORY_OK",flush=True)
+"""
+    r=subprocess.run([sys.executable,"-X","faulthandler","-c",code,str(budget)],
+                     capture_output=True,text=True,errors="replace",timeout=120)
+    assert r.returncode==0,(r.stdout+r.stderr)[-12000:]
+    assert "MMGS_LOW_MEMORY_OK" in r.stdout

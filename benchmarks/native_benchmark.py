@@ -10,7 +10,7 @@ from time import perf_counter
 
 import numpy as np
 
-METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'region_push_relabel', 'touch_expand')
+METHODS = ('gco', 'trws', 'qpbo', 'lsa_tr', 'srmp', 'srmp_general', 'region_push_relabel', 'touch_expand')
 
 
 def case(method, size, repeats):
@@ -50,7 +50,15 @@ def case(method, size, repeats):
         else:
             from sindre_bind.optimization import GraphCut
             problem=GraphCut(unary,edges,weights,smooth)
-            def solve(): return problem.solve(method=method)
+            if method in ('srmp', 'srmp_general'):
+                from sindre_bind.optimization import srmp
+                u=unary.astype(np.float64); w=weights.astype(np.float64); p=smooth.astype(np.float64)
+                if method=='srmp':
+                    def solve(): return srmp.solve_pairwise(u,edges,w,p)
+                else:
+                    def solve(): return srmp.solve(u,((edge,weight*p) for edge,weight in zip(edges,w)))
+            else:
+                def solve(): return problem.solve(method=method)
             def verify(r):
                 assert np.array_equal(r.labels,target), method
                 assert r.energy==expected,(r.energy,expected)
@@ -97,6 +105,16 @@ def main():
             print(json.dumps(row),flush=True)
     report={'python':sys.version,'platform':platform.platform(),'numpy':np.__version__,
             'compiler':a.compiler,'commit':os.environ.get('GITHUB_SHA'),'results':results}
+    # Compare both SRMP entry points on this same runner and input, not different CI machines.
+    comparison=[]
+    for size in a.sizes:
+        old=next((r for r in results if r['method']=='srmp_general' and r['requested_size']==size and r['status']=='passed'),None)
+        new=next((r for r in results if r['method']=='srmp' and r['requested_size']==size and r['status']=='passed'),None)
+        if old and new:
+            assert old['energy']==new['energy']
+            comparison.append({'size':size,'general_ms':old['median_ms'],'batch_ms':new['median_ms'],'speedup':old['median_ms']/new['median_ms'],'general_rss_kib':old['peak_process_rss_kib'],'batch_rss_kib':new['peak_process_rss_kib']})
+    report['srmp_comparison']=comparison
+    for row in comparison: print('SRMP_COMPARISON '+json.dumps(row),flush=True)
     with open(a.output,'w',encoding='utf8') as file: json.dump(report,file,indent=2)
     if any(r['status']!='passed' for r in results): raise SystemExit(1)
 

@@ -25,3 +25,6 @@ A normal Python exception is acceptable on invalid geometry; a crash,
 timeout, invalid result or poisoned subsequent valid call is not.
 The large case is skipped in the sanitizer job only. No clinical accuracy,
 performance advantage over MeshLib, or full repair capability is claimed.
+
+## Allocation failure safety
+Real arch refinement at 512 MB exposed a segmentation fault following an adjacency table allocation failure. The local failure_paths.cmake patch propagates adaptation allocation failures immediately and avoids trying to pack or repair a partially modified native mesh. The public API discards non-success results. This is a targeted mitigation requiring regression on the original arch and ASan/UBSan; it is not a guarantee that every upstream OOM path is safe. Low-memory synthetic refinement and recovery tests cover 64/96 MB budgets. Self-intersection is a separate geometric property and is not silently repaired.
