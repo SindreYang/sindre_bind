@@ -7,7 +7,7 @@ def _faces(faces):
     f=np.asarray(faces)
     if f.dtype.kind not in "iu" or f.ndim!=2 or f.shape[1]!=3:
         raise ValueError("faces must be an integer (M,3) array")
-    return np.ascontiguousarray(f,dtype=np.int64)
+    return np.require(f,dtype=np.int64,requirements=["C","A"])
 
 @dataclass(frozen=True)
 class RasterResult:
@@ -27,7 +27,7 @@ def rasterize(clip_vertices,faces,width,height,*,threads=0,max_pixels=16777216):
     v=np.asarray(clip_vertices)
     if v.dtype.kind not in "fiu":
         raise TypeError("clip_vertices must be real numeric")
-    return RasterResult(*_rasterizer.rasterize(v,_faces(faces),width,height,threads,max_pixels))
+    return RasterResult(*_rasterizer.rasterize(np.require(v,dtype=np.float64,requirements=["C","A"]),_faces(faces),width,height,threads,max_pixels))
 
 def get_visible_faces(result):
     return np.unique(result.face_id[result.mask])
@@ -91,7 +91,11 @@ def render_labels(result,faces,labels,*,background=-1):
     if f.size and (f.min()<0 or f.max()>=len(labels)):
         raise ValueError("face index out of range")
     mask=result.mask
-    out=np.full(result.face_id.shape,background,dtype=np.result_type(labels.dtype,np.min_scalar_type(background)))
+    if labels.dtype.kind=="u" and labels.size and int(labels.max())>np.iinfo(np.int64).max:
+        raise ValueError("labels exceed signed int64 range")
+    if not isinstance(background,(int,np.integer)):
+        raise ValueError("label background must be an integer")
+    out=np.full(result.face_id.shape,background,dtype=np.int64)
     fi=result.face_id[mask]
     if fi.size and fi.max()>=len(f):
         raise ValueError("raster face ID out of range")
