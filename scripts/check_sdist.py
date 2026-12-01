@@ -1,4 +1,4 @@
-"""Validate that source releases contain rebuildable code, not local caches/binaries."""
+"""检查源码发布包包含可重新构建的源码，排除缓存和预编译二进制。"""
 from pathlib import Path
 import tarfile
 

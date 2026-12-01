@@ -1,3 +1,4 @@
+// QPBO 原生二值优化绑定，保留未确定标签及能量下界。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <cmath>
@@ -8,7 +9,31 @@
 namespace py=pybind11;
 using Real=py::array_t<double,py::array::c_style>;
 using Edges=py::array_t<long long,py::array::c_style>;
+// 将 QPBO 错误转换为异常。
+//
+// Args:
+//     msg: 原生错误消息。
+//
+// Raises:
+//     std::runtime_error: 原生求解器报告错误时。
 static void error(const char* msg){throw std::runtime_error(msg);}
+// 执行 QPBO 屋顶对偶优化。
+//
+// Args:
+//     unary: 连续 (N, 2) 双精度一元代价。
+//     edges: 连续 (M, 2) 整数边，端点递增且唯一。
+//     pairwise: 连续 (M, 2, 2) 逐边代价。
+//     weak: 是否计算弱持久性标签。
+//
+// Returns:
+//     标签及能量下界的元组；-1 表示未确定标签。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//
+// Notes:
+//     原生求解阶段释放 GIL。
 static py::tuple solve(Real unary,Edges edges,Real pairwise,bool weak){
     auto u=unary.unchecked<2>(); auto e=edges.unchecked<2>(); auto p=pairwise.unchecked<3>();
     auto n=u.shape(0),m=e.shape(0);
@@ -35,6 +60,22 @@ static py::tuple solve(Real unary,Edges edges,Real pairwise,bool weak){
     return py::make_tuple(labels,bound);
 }
 PYBIND11_MODULE(_qpbo,m){
-    m.doc()="Native QPBO roof-duality; -1 means unlabeled";
-    m.def("solve",&solve,py::arg("unary").noconvert(),py::arg("edges").noconvert(),py::arg("pairwise").noconvert(),py::arg("weak")=true);
+    m.doc()="QPBO 原生二值优化绑定，保留未确定标签及能量下界。";
+    m.def("solve",&solve,py::arg("unary").noconvert(),py::arg("edges").noconvert(),py::arg("pairwise").noconvert(),py::arg("weak")=true, R"doc(执行 QPBO 屋顶对偶优化。
+
+Args:
+    unary: 连续 (N, 2) 双精度一元代价。
+    edges: 连续 (M, 2) 整数边，端点递增且唯一。
+    pairwise: 连续 (M, 2, 2) 逐边代价。
+    weak: 是否计算弱持久性标签。
+
+Returns:
+    标签及能量下界的元组；-1 表示未确定标签。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+
+Notes:
+    原生求解阶段释放 GIL。)doc");
 }

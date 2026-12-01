@@ -1,3 +1,4 @@
+// TRW-S 原生成对能量优化绑定，支持 Potts 与一般代价。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <cmath>
@@ -12,6 +13,25 @@ using RealArray = py::array_t<double, py::array::c_style>;
 using EdgeArray = py::array_t<long long, py::array::c_style>;
 using Solver = MRFEnergy<TypeGeneral>;
 
+// 使用顺序树重加权消息求解成对能量。
+//
+// Args:
+//     unary: 连续 (N, K) 双精度一元代价。
+//     edges: 连续 (M, 2) 整数边，端点递增。
+//     weights: 连续 (M,) 边权。
+//     smooth: 连续 (K, K) 成对代价。
+//     max_iterations: 正整数迭代上限。
+//     tolerance: 非负容差。
+//
+// Returns:
+//     标签、能量、下界、迭代次数的元组。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、索引或选项无效时。
+//     std::runtime_error: 原生求解失败时。
+//
+// Notes:
+//     求解阶段释放 GIL。
 static py::tuple solve(RealArray unary, EdgeArray edges, RealArray weights,
                        RealArray smooth, int max_iterations, double tolerance) {
     auto u = unary.unchecked<2>();
@@ -84,8 +104,26 @@ static py::tuple solve(RealArray unary, EdgeArray edges, RealArray weights,
     return py::make_tuple(labels,energy,lower,iterations);
 }
 PYBIND11_MODULE(_trws,m) {
-    m.doc()="Native TRW-S 1.3 pairwise discrete energy minimization";
+    m.doc()="TRW-S 原生成对能量优化绑定，支持 Potts 与一般代价。";
     m.def("solve",&solve,py::arg("unary").noconvert(),py::arg("edges").noconvert(),
           py::arg("weights").noconvert(),py::arg("smooth").noconvert(),
-          py::arg("max_iterations"),py::arg("tolerance"));
+          py::arg("max_iterations"),py::arg("tolerance"), R"doc(使用顺序树重加权消息求解成对能量。
+
+Args:
+    unary: 连续 (N, K) 双精度一元代价。
+    edges: 连续 (M, 2) 整数边，端点递增。
+    weights: 连续 (M,) 边权。
+    smooth: 连续 (K, K) 成对代价。
+    max_iterations: 正整数迭代上限。
+    tolerance: 非负容差。
+
+Returns:
+    标签、能量、下界、迭代次数的元组。
+
+Raises:
+    ValueError: 输入形状、索引或选项无效时。
+    RuntimeError: 原生求解失败时。
+
+Notes:
+    求解阶段释放 GIL。)doc");
 }

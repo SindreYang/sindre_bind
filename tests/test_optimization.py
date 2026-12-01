@@ -1,3 +1,4 @@
+"""统一优化接口及惰性加载兼容测试。"""
 import subprocess
 import sys
 
@@ -7,6 +8,11 @@ import pytest
 
 @pytest.mark.parametrize('legacy_first', [True, False])
 def test_import_identity(legacy_first):
+    """验证新旧导入路径对象一致。
+    
+    Args:
+        legacy_first: 是否先导入旧路径。
+    """
     legacy = 'sindre_bind.gco'
     canonical = 'sindre_bind.optimization.gco'
     first, second = (legacy, canonical) if legacy_first else (canonical, legacy)
@@ -24,6 +30,7 @@ assert gco is a
 
 
 def test_lazy_import():
+    """验证按需加载。"""
     subprocess.run([sys.executable, '-c', """
 import sys
 from sindre_bind import optimization
@@ -37,6 +44,12 @@ assert 'sindre_bind.meshfix' not in sys.modules
 @pytest.mark.parametrize('algorithm', ['expansion', 'swap'])
 @pytest.mark.parametrize('explicit_smooth', [True, False])
 def test_pairwise_result(algorithm, explicit_smooth):
+    """验证统一成对优化结果。
+    
+    Args:
+        algorithm: 待测算法。
+        explicit_smooth: 是否指定平滑矩阵。
+    """
     from sindre_bind.optimization import GraphCut, gco
     unary = np.array([[0.25, 4], [4, 0.5]])
     edges = np.array([[0, 1]])
@@ -52,6 +65,7 @@ def test_pairwise_result(algorithm, explicit_smooth):
 
 
 def test_empty_edges_and_unsupported_solver():
+    """验证空边及未知求解器。"""
     from sindre_bind.optimization import GraphCut
     problem = GraphCut([[0, 3]], np.empty((0, 2), int), np.empty(0, int))
     assert problem.solve().labels.tolist() == [0]

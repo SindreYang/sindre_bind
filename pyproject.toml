@@ -1,3 +1,4 @@
+# Python 包元数据、构建后端和安装依赖。
 [build-system]
 requires = ["scikit-build-core>=0.10,<2", "pybind11>=2.13,<4"]
 build-backend = "scikit_build_core.build"

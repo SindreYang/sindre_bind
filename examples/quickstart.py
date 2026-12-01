@@ -1,11 +1,7 @@
-"""A small end-to-end demo for sindre_bind.
+"""sindre_bind 最小端到端示例。
 
-Run from the repository root after installing the package::
-
-    python examples/quickstart.py
-
-The demo writes its generated files to ``example_output`` by default.
-"""
+安装库后从仓库根目录运行 python examples/quickstart.py，
+默认输出至 example_output。"""
 
 from __future__ import annotations
 
@@ -20,7 +16,11 @@ from sindre_bind.meshfix import MeshFix
 
 
 def run_crypto(output_dir: Path) -> None:
-    """Encrypt/decrypt bytes and a file with authenticated encryption."""
+    """演示字节及文件认证加密往返。
+    
+    Args:
+        output_dir: 示例输出目录。
+    """
     cipher = crypto.Crypto("demo-password")
     message = b"sindre_bind quickstart"
     encrypted = cipher.encrypt_memory(message)
@@ -37,7 +37,7 @@ def run_crypto(output_dir: Path) -> None:
 
 
 def run_graph_cut() -> None:
-    """Assign four sites to one of two labels using a general graph."""
+    """演示四节点通用图的二值标签优化。"""
     edges = np.array([[0, 1], [1, 2], [2, 3]], dtype=np.int32)
     edge_weights = np.array([3, 10, 1], dtype=np.int32)
     unary_cost = np.array([[2, 8], [7, 3], [8, 2], [6, 4]], dtype=np.int32)
@@ -47,7 +47,11 @@ def run_graph_cut() -> None:
 
 
 def run_meshfix(output_dir: Path) -> None:
-    """Repair a small tetrahedron; file IO stays in the caller."""
+    """演示四面体修复并由调用方保存网格。
+    
+    Args:
+        output_dir: 示例输出目录。
+    """
     vertices = np.array(
         [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float64
     )
@@ -66,6 +70,7 @@ def run_meshfix(output_dir: Path) -> None:
 
 
 def main() -> None:
+    """解析输出目录并执行各示例。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output",

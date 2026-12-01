@@ -1,11 +1,24 @@
+// MMGS 参数映射及取值检查，保留上游来源声明。
 // Adapted from mmgpy src/bindings/mmgs.cpp at e0d9aed68e870268536e8f1ea7d1709ed7653b81; see LICENSE.mmgpy.
 #pragma once
 #include <unordered_map>
 #include <string>
 #include <stdexcept>
 #include <cmath>
+// 区分 MMGS 整数参数与浮点参数。
 enum class ParamType { Double, Integer };
+// 保存原生参数标识及对应类型。
 struct ParamInfo { int param_type; ParamType type; };
+// 校验参数名称和值并设置 MMGS 曲面选项。
+//
+// Args:
+//     mesh: 原生网格。
+//     met: 原生度量场。
+//     options: 参数字典。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
+//     std::runtime_error: 原生操作失败时。
 static void set_mesh_options_surface(MMG5_pMesh mesh, MMG5_pSol met, const py::dict& options) {
   const std::unordered_map<std::string, ParamInfo> param_map = {
       {"hmin", {MMGS_DPARAM_hmin, ParamType::Double}},

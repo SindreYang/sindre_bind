@@ -1,6 +1,4 @@
-// wrapper.cpp
-// Pybind11 bindings for GCoptimization (graph cuts for multi-label energy minimization)
-// Supports general graphs and provides grid edge helpers.
+// GCO 多标签图割原生绑定，负责通用图优化、代价管理和规则网格边生成。
 
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
@@ -15,7 +13,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <cstddef>
-#include <iostream>   // for debug output
+#include <iostream>   // 调试输出
 
 // 定义调试宏，设为1启用调试输出，0关闭
 #define GCO_DEBUG 0
@@ -34,8 +32,21 @@ constexpr int SMOOTH_SCALE = 1;
 constexpr int MAX_ENERGY_TERM = 1000000000;  // 与库内部一致
 
 // -----------------------------------------------------------------------------
-// Helper: scale and round floating-point array to integer, with overflow check
+// 将浮点代价转换为整数，并检查溢出。
 // -----------------------------------------------------------------------------
+// 转换代价数组为原生整数代价。
+//
+// Args:
+//     arr: 一维或二维连续代价数组。
+//     scale: 浮点代价缩放系数。
+//     name: 调试用参数名称。
+//
+// Returns:
+//     整数代价向量。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、类型或参数无效时。
+//     std::overflow_error: 超出原生代价安全范围时。
 template<typename T>
 std::vector<int> ScaleAndRound(py::array_t<T, py::array::c_style | py::array::forcecast> arr, int scale, const char* name) {
     py::buffer_info buf = arr.request();
@@ -66,7 +77,7 @@ std::vector<int> ScaleAndRound(py::array_t<T, py::array::c_style | py::array::fo
             result[i] = static_cast<int>(std::round(val));
         }
     } else {
-        // Integer types: check overflow and assign directly
+        // 整数代价检查范围后直接赋值。
         for (size_t i = 0; i < size; ++i) {
             if (static_cast<long long>(data[i]) > MAX_ENERGY_TERM ||
                 static_cast<long long>(data[i]) < -MAX_ENERGY_TERM) {
@@ -90,8 +101,19 @@ std::vector<int> ScaleAndRound(py::array_t<T, py::array::c_style | py::array::fo
 }
 
 // -----------------------------------------------------------------------------
-// GCOWrapper class – RAII wrapper for GCoptimizationGeneralGraph
+// 原生图对象的 RAII 包装。
 // -----------------------------------------------------------------------------
+// 检查并量化单个代价。
+//
+// Args:
+//     cost: 原始代价值。
+//     scale: 缩放系数。
+//
+// Returns:
+//     量化后的整数代价。
+//
+// Raises:
+//     std::overflow_error: 超出原生代价安全范围时。
 static long long checked_cost(double cost, int scale) {
     double value = cost * scale;
     if (!std::isfinite(value) || std::abs(value) > MAX_ENERGY_TERM) {
@@ -100,13 +122,26 @@ static long long checked_cost(double cost, int scale) {
     return static_cast<long long>(std::round(value));
 }
 
+// 管理原生 GCoptimizationGeneralGraph 及其代价缓冲区。
+//
+// Notes:
+//     禁止复制，保留 Python 回调和原生代价存储的生命周期。
 class GCOWrapper {
 public:
     using SiteID = GCoptimization::SiteID;
     using LabelID = GCoptimization::LabelID;
     using EnergyType = GCoptimization::EnergyType;
 
-    /// Constructor
+    // 构造指定规模的原生图。
+    //
+    // Args:
+    //     num_sites: 正整数节点数。
+    //     num_labels: 至少两个标签。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 创建原生图失败时。
     GCOWrapper(SiteID num_sites, LabelID num_labels)
         : num_sites_(num_sites), num_labels_(num_labels) {
         if (num_sites < 1 || num_labels < 2) {
@@ -127,6 +162,7 @@ public:
         }
     }
 
+    // 释放原生图及其资源。
     ~GCOWrapper() {
         delete gco_;
 #if GCO_DEBUG
@@ -134,11 +170,24 @@ public:
 #endif
     }
 
-    // Disable copy and move
+    // 禁止复制。
+    // 禁止复制原生图对象。
     GCOWrapper(const GCOWrapper&) = delete;
+    // 禁止复制赋值，避免共享原生所有权。
     GCOWrapper& operator=(const GCOWrapper&) = delete;
 
-    /// Set data costs (unary potentials) for all sites.
+    // 设置所有节点的一元代价。
+    //
+    // Args:
+    //     unary: (节点数, 标签数) 代价数组。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
+    //
+    // Notes:
+    //     代价缓冲区由包装对象持有。
     void set_data_cost(py::array unary) {
         check_idle();
         py::buffer_info buf = unary.request();
@@ -167,7 +216,17 @@ public:
 #endif
     }
 
-    /// Set data cost for a single site and label.
+    // 设置单个节点与标签的一元代价。
+    //
+    // Args:
+    //     site: 节点索引。
+    //     label: 标签索引。
+    //     cost: 代价值。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
     void set_site_data_cost(SiteID site, LabelID label, double cost) {
         check_idle();
         if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
@@ -189,7 +248,17 @@ public:
 #endif
     }
 
-    /// Add an edge between two sites.
+    // 添加一条带权边。
+    //
+    // Args:
+    //     s1: 较小节点索引。
+    //     s2: 较大节点索引。
+    //     weight: 非负边权。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
     void set_neighbor_pair(SiteID s1, SiteID s2, double weight) {
         check_idle();
         if (s1 < 0 || s1 >= num_sites_ || s2 < 0 || s2 >= num_sites_ || s1 >= s2) {
@@ -212,7 +281,17 @@ public:
 #endif
     }
 
-    /// Batch set edges.
+    // 验证并批量添加图边。
+    //
+    // Args:
+    //     sites1: 较小端点索引数组。
+    //     sites2: 较大端点索引数组。
+    //     weights: 等长非负边权数组。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
     void set_all_neighbors(py::array_t<long long, py::array::c_style | py::array::forcecast> sites1,
                            py::array_t<long long, py::array::c_style | py::array::forcecast> sites2,
                            py::array weights) {
@@ -265,7 +344,15 @@ public:
 #endif
     }
 
-    /// Set smooth cost matrix (pairwise label compatibility).
+    // 设置标签间共享平滑代价。
+    //
+    // Args:
+    //     smooth: (标签数, 标签数) 非负代价数组。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
     void set_smooth_cost(py::array smooth) {
         check_idle();
         py::buffer_info buf = smooth.request();
@@ -305,7 +392,17 @@ public:
 #endif
     }
 
-    /// Set smooth cost for a specific label pair.
+    // 设置指定标签对的平滑代价。
+    //
+    // Args:
+    //     l1: 第一个标签索引。
+    //     l2: 第二个标签索引。
+    //     cost: 非负代价。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
+    //     std::overflow_error: 超出原生代价安全范围时。
+    //     std::runtime_error: 图处于求解状态时。
     void set_pair_smooth_cost(LabelID l1, LabelID l2, double cost) {
         check_idle();
         if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
@@ -331,7 +428,16 @@ public:
 #endif
     }
 
-    /// Set a smooth cost function (callback).
+    // 注册 Python 平滑代价回调。
+    //
+    // Args:
+    //     func: 接收两个节点及两个标签的可调用对象。
+    //
+    // Raises:
+    //     std::runtime_error: 图处于求解状态时。
+    //
+    // Notes:
+    //     回调执行时获取 GIL；代价必须满足安全范围。
     void set_smooth_cost_function(py::function func) {
         check_idle();
         smooth_func_ = func;
@@ -360,7 +466,17 @@ public:
 #endif
     }
 
-    /// Run alpha-expansion algorithm.
+    // 执行 alpha-expansion 图割优化。
+    //
+    // Args:
+    //     max_num_iters: 原生迭代限制，-1 使用停止条件。
+    //
+    // Returns:
+    //     优化后的总能量。
+    //
+    // Raises:
+    //     py::value_error: 原生求解失败时。
+    //     std::runtime_error: 图处于求解状态时。
     double expansion(int max_num_iters = -1) {
         BusyGuard guard(*this);
         try {
@@ -382,7 +498,17 @@ public:
         }
     }
 
-    /// Perform one alpha-expansion move for a specific label.
+    // 针对指定标签执行一次扩展操作。
+    //
+    // Args:
+    //     label: 目标标签索引。
+    //
+    // Returns:
+    //     原生扩展操作的布尔结果。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
+    //     std::runtime_error: 图处于求解状态时。
     bool expansion_on_alpha(LabelID label) {
         BusyGuard guard(*this);
         if (label < 0 || label >= num_labels_) {
@@ -395,7 +521,17 @@ public:
         return result;
     }
 
-    /// Run alpha-beta swap algorithm.
+    // 执行 alpha-beta swap 图割优化。
+    //
+    // Args:
+    //     max_num_iters: 原生迭代限制，-1 使用停止条件。
+    //
+    // Returns:
+    //     优化后的总能量。
+    //
+    // Raises:
+    //     py::value_error: 原生求解失败时。
+    //     std::runtime_error: 图处于求解状态时。
     double swap(int max_num_iters = -1) {
         BusyGuard guard(*this);
         try {
@@ -417,7 +553,15 @@ public:
         }
     }
 
-    /// Perform a single alpha-beta swap move.
+    // 针对两个标签执行一次交换操作。
+    //
+    // Args:
+    //     l1: 第一个标签索引。
+    //     l2: 第二个标签索引。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
+    //     std::runtime_error: 图处于求解状态时。
     void alpha_beta_swap(LabelID l1, LabelID l2) {
         BusyGuard guard(*this);
         if (l1 < 0 || l1 >= num_labels_ || l2 < 0 || l2 >= num_labels_) {
@@ -429,25 +573,55 @@ public:
 #endif
     }
 
-    /// Compute total energy of current labeling.
+    // 计算当前标签的总能量。
+    //
+    // Returns:
+    //     当前总能量。
+    //
+    // Raises:
+    //     std::runtime_error: 图处于求解状态时。
     double compute_energy() {
         BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->compute_energy();
         return static_cast<double>(e) / UNARY_SCALE;
     }
 
+    // 计算当前标签的一元能量。
+    //
+    // Returns:
+    //     当前一元能量。
+    //
+    // Raises:
+    //     std::runtime_error: 图处于求解状态时。
     double compute_data_energy() {
         BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->giveDataEnergy();
         return static_cast<double>(e) / UNARY_SCALE;
     }
 
+    // 计算当前标签的平滑能量。
+    //
+    // Returns:
+    //     当前平滑能量。
+    //
+    // Raises:
+    //     std::runtime_error: 图处于求解状态时。
     double compute_smooth_energy() {
         BusyGuard guard(*this);
         GCoptimization::EnergyType e = gco_->giveSmoothEnergy();
         return static_cast<double>(e) / SMOOTH_SCALE;
     }
 
+    // 查询指定节点的当前标签。
+    //
+    // Args:
+    //     site: 节点索引。
+    //
+    // Returns:
+    //     节点当前标签。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
     LabelID get_label_at_site(SiteID site) {
         if (site < 0 || site >= num_sites_) {
             throw std::out_of_range("Site index out of bounds");
@@ -455,6 +629,10 @@ public:
         return gco_->whatLabel(site);
     }
 
+    // 导出所有节点的当前标签。
+    //
+    // Returns:
+    //     独立的一维标签数组。
     py::array_t<LabelID> get_labels() {
         py::array_t<LabelID> labels(static_cast<size_t>(num_sites_));
         py::buffer_info buf = labels.request();
@@ -463,6 +641,15 @@ public:
         return labels;
     }
 
+    // 设置指定节点的标签。
+    //
+    // Args:
+    //     site: 节点索引。
+    //     label: 标签索引。
+    //
+    // Raises:
+    //     std::out_of_range: 索引越界时。
+    //     std::runtime_error: 图处于求解状态时。
     void init_label_at_site(SiteID site, LabelID label) {
         check_idle();
         if (site < 0 || site >= num_sites_ || label < 0 || label >= num_labels_) {
@@ -471,21 +658,52 @@ public:
         gco_->setLabel(site, label);
     }
 
+    // 获取节点数。
+    //
+    // Returns:
+    //     节点数量。
     SiteID num_sites() const { return num_sites_; }
+    // 获取标签数。
+    //
+    // Returns:
+    //     标签数量。
     LabelID num_labels() const { return num_labels_; }
 
 private:
     bool busy_ = false;
+    // 检查原生图没有处于求解或回调重入状态。
+    //
+    // Raises:
+    //     std::runtime_error: 图处于求解状态时。
     void check_idle() const {
         if (busy_) throw std::runtime_error("GCO graph cannot be mutated or solved recursively during a callback");
     }
+    // 通过 RAII 管理图求解忙碌状态。
     struct BusyGuard {
         GCOWrapper& owner;
+        // 检查图空闲并设置忙碌状态。
+        //
+        // Args:
+        //     g: 受保护的图对象。
+        //
+        // Raises:
+        //     std::runtime_error: 图处于求解状态时。
         explicit BusyGuard(GCOWrapper& g): owner(g) { owner.check_idle(); owner.busy_ = true; }
+        // 离开作用域时恢复图空闲状态。
         ~BusyGuard() { owner.busy_ = false; }
+        // 禁止复制忙碌状态守卫。
         BusyGuard(const BusyGuard&) = delete;
+        // 禁止复制赋值忙碌状态守卫。
         BusyGuard& operator=(const BusyGuard&) = delete;
     };
+    // 检查边权及与最大平滑代价的乘积。
+    //
+    // Args:
+    //     weight: 整数边权。
+    //
+    // Raises:
+    //     std::invalid_argument: 输入形状、类型或参数无效时。
+    //     std::overflow_error: 超出原生代价安全范围时。
     void check_weight(long long weight) const {
         if (weight < 0) throw std::invalid_argument("Edge weight must be nonnegative");
         if (weight * max_smooth_ > MAX_ENERGY_TERM)
@@ -496,14 +714,26 @@ private:
     GCoptimizationGeneralGraph* gco_ = nullptr;
     SiteID num_sites_ = 0;
     LabelID num_labels_ = 0;
-    py::function smooth_func_;                      // keep Python function alive
-    std::vector<int> data_cost_storage_;            // persistent storage for data costs
-    std::vector<int> smooth_cost_storage_;          // persistent storage for smooth costs
+    py::function smooth_func_;                      // 保持 Python 回调的生命周期
+    std::vector<int> data_cost_storage_;            // 持久保存一元代价
+    std::vector<int> smooth_cost_storage_;          // 持久保存平滑代价
 };
 
 // -----------------------------------------------------------------------------
-// Helper functions for grid graphs (unchanged, but with debug prints added)
+// 规则网格邻接边生成工具。
 // -----------------------------------------------------------------------------
+// 生成二维网格的垂直和水平邻接边。
+//
+// Args:
+//     height: 正整数高度。
+//     width: 正整数宽度。
+//
+// Returns:
+//     形状为 (M, 2) 的零基边索引数组。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、类型或参数无效时。
+//     std::overflow_error: 超出原生代价安全范围时。
 py::array_t<GCoptimization::SiteID> get_images_edges_vh(int height, int width) {
     if (height <= 0 || width <= 0) {
         throw std::invalid_argument("Height and width must be positive");
@@ -540,6 +770,18 @@ py::array_t<GCoptimization::SiteID> get_images_edges_vh(int height, int width) {
     return result;
 }
 
+// 生成二维网格的两个对角方向邻接边。
+//
+// Args:
+//     height: 至少为 2 的高度。
+//     width: 至少为 2 的宽度。
+//
+// Returns:
+//     形状为 (M, 2) 的零基边索引数组。
+//
+// Raises:
+//     std::invalid_argument: 输入形状、类型或参数无效时。
+//     std::overflow_error: 超出原生代价安全范围时。
 py::array_t<GCoptimization::SiteID> get_images_edges_diag(int height, int width) {
     if (height <= 1 || width <= 1) {
         throw std::invalid_argument("Height and width must be at least 2 for diagonal edges");
@@ -577,42 +819,226 @@ py::array_t<GCoptimization::SiteID> get_images_edges_diag(int height, int width)
 }
 
 // -----------------------------------------------------------------------------
-// Pybind11 module definition
+// Python 原生模块导出。
 // -----------------------------------------------------------------------------
 PYBIND11_MODULE(gco, m) {
-    m.doc() = "Graph cuts for multi-label energy minimization (pybind11 wrapper).";
+    m.doc() = "GCO 多标签能量最小化原生模块。";
     py::register_local_exception_translator([](std::exception_ptr p) {
         try { if (p) std::rethrow_exception(p); }
         catch (const GCException& e) { PyErr_SetString(PyExc_ValueError, e.message); }
     });
 
-    py::class_<GCOWrapper>(m, "GCO")
-        .def(py::init<GCoptimization::SiteID, GCoptimization::LabelID>(),
-             py::arg("num_sites"), py::arg("num_labels"))
-        .def("set_data_cost", &GCOWrapper::set_data_cost, py::arg("unary"))
-        .def("set_site_data_cost", &GCOWrapper::set_site_data_cost,
-             py::arg("site"), py::arg("label"), py::arg("cost"))
-        .def("set_neighbor_pair", &GCOWrapper::set_neighbor_pair,
-             py::arg("site1"), py::arg("site2"), py::arg("weight"))
-        .def("set_all_neighbors", &GCOWrapper::set_all_neighbors,
-             py::arg("sites1"), py::arg("sites2"), py::arg("weights"))
-        .def("set_smooth_cost", &GCOWrapper::set_smooth_cost, py::arg("smooth"))
-        .def("set_pair_smooth_cost", &GCOWrapper::set_pair_smooth_cost,
-             py::arg("label1"), py::arg("label2"), py::arg("cost"))
-        .def("set_smooth_cost_function", &GCOWrapper::set_smooth_cost_function, py::arg("func"))
-        .def("expansion", &GCOWrapper::expansion, py::arg("max_num_iters") = -1)
-        .def("expansion_on_alpha", &GCOWrapper::expansion_on_alpha, py::arg("label"))
-        .def("swap", &GCOWrapper::swap, py::arg("max_num_iters") = -1)
-        .def("alpha_beta_swap", &GCOWrapper::alpha_beta_swap, py::arg("label1"), py::arg("label2"))
-        .def("compute_energy", &GCOWrapper::compute_energy)
-        .def("compute_data_energy", &GCOWrapper::compute_data_energy)
-        .def("compute_smooth_energy", &GCOWrapper::compute_smooth_energy)
-        .def("get_label_at_site", &GCOWrapper::get_label_at_site, py::arg("site"))
-        .def("get_labels", &GCOWrapper::get_labels)
-        .def("init_label_at_site", &GCOWrapper::init_label_at_site, py::arg("site"), py::arg("label"))
-        .def_property_readonly("num_sites", &GCOWrapper::num_sites)
-        .def_property_readonly("num_labels", &GCOWrapper::num_labels);
+    py::class_<GCOWrapper>(m, "GCO", R"doc(管理原生 GCoptimizationGeneralGraph 及其代价缓冲区。
 
-    m.def("get_images_edges_vh", &get_images_edges_vh, py::arg("height"), py::arg("width"));
-    m.def("get_images_edges_diag", &get_images_edges_diag, py::arg("height"), py::arg("width"));
+Notes:
+    禁止复制，保留 Python 回调和原生代价存储的生命周期。)doc")
+        .def(py::init<GCoptimization::SiteID, GCoptimization::LabelID>(),
+             py::arg("num_sites"), py::arg("num_labels"), R"doc(构造指定规模的原生图。
+
+Args:
+    num_sites: 正整数节点数。
+    num_labels: 至少两个标签。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 创建原生图失败时。)doc")
+        .def("set_data_cost", &GCOWrapper::set_data_cost, py::arg("unary"), R"doc(设置所有节点的一元代价。
+
+Args:
+    unary: (节点数, 标签数) 代价数组。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。
+
+Notes:
+    代价缓冲区由包装对象持有。)doc")
+        .def("set_site_data_cost", &GCOWrapper::set_site_data_cost,
+             py::arg("site"), py::arg("label"), py::arg("cost"), R"doc(设置单个节点与标签的一元代价。
+
+Args:
+    site: 节点索引。
+    label: 标签索引。
+    cost: 代价值。
+
+Raises:
+    IndexError: 索引越界时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("set_neighbor_pair", &GCOWrapper::set_neighbor_pair,
+             py::arg("site1"), py::arg("site2"), py::arg("weight"), R"doc(添加一条带权边。
+
+Args:
+    site1: 较小节点索引。
+    site2: 较大节点索引。
+    weight: 非负边权。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("set_all_neighbors", &GCOWrapper::set_all_neighbors,
+             py::arg("sites1"), py::arg("sites2"), py::arg("weights"), R"doc(验证并批量添加图边。
+
+Args:
+    sites1: 较小端点索引数组。
+    sites2: 较大端点索引数组。
+    weights: 等长非负边权数组。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("set_smooth_cost", &GCOWrapper::set_smooth_cost, py::arg("smooth"), R"doc(设置标签间共享平滑代价。
+
+Args:
+    smooth: (标签数, 标签数) 非负代价数组。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("set_pair_smooth_cost", &GCOWrapper::set_pair_smooth_cost,
+             py::arg("label1"), py::arg("label2"), py::arg("cost"), R"doc(设置指定标签对的平滑代价。
+
+Args:
+    label1: 第一个标签索引。
+    label2: 第二个标签索引。
+    cost: 非负代价。
+
+Raises:
+    IndexError: 索引越界时。
+    OverflowError: 超出原生代价安全范围时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("set_smooth_cost_function", &GCOWrapper::set_smooth_cost_function, py::arg("func"), R"doc(注册 Python 平滑代价回调。
+
+Args:
+    func: 接收两个节点及两个标签的可调用对象。
+
+Raises:
+    RuntimeError: 图处于求解状态时。
+
+Notes:
+    回调执行时获取 GIL；代价必须满足安全范围。)doc")
+        .def("expansion", &GCOWrapper::expansion, py::arg("max_num_iters") = -1, R"doc(执行 alpha-expansion 图割优化。
+
+Args:
+    max_num_iters: 原生迭代限制，-1 使用停止条件。
+
+Returns:
+    优化后的总能量。
+
+Raises:
+    ValueError: 原生求解失败时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("expansion_on_alpha", &GCOWrapper::expansion_on_alpha, py::arg("label"), R"doc(针对指定标签执行一次扩展操作。
+
+Args:
+    label: 目标标签索引。
+
+Returns:
+    原生扩展操作的布尔结果。
+
+Raises:
+    IndexError: 索引越界时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("swap", &GCOWrapper::swap, py::arg("max_num_iters") = -1, R"doc(执行 alpha-beta swap 图割优化。
+
+Args:
+    max_num_iters: 原生迭代限制，-1 使用停止条件。
+
+Returns:
+    优化后的总能量。
+
+Raises:
+    ValueError: 原生求解失败时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("alpha_beta_swap", &GCOWrapper::alpha_beta_swap, py::arg("label1"), py::arg("label2"), R"doc(针对两个标签执行一次交换操作。
+
+Args:
+    label1: 第一个标签索引。
+    label2: 第二个标签索引。
+
+Raises:
+    IndexError: 索引越界时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("compute_energy", &GCOWrapper::compute_energy, R"doc(计算当前标签的总能量。
+
+Returns:
+    当前总能量。
+
+Raises:
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("compute_data_energy", &GCOWrapper::compute_data_energy, R"doc(计算当前标签的一元能量。
+
+Returns:
+    当前一元能量。
+
+Raises:
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("compute_smooth_energy", &GCOWrapper::compute_smooth_energy, R"doc(计算当前标签的平滑能量。
+
+Returns:
+    当前平滑能量。
+
+Raises:
+    RuntimeError: 图处于求解状态时。)doc")
+        .def("get_label_at_site", &GCOWrapper::get_label_at_site, py::arg("site"), R"doc(查询指定节点的当前标签。
+
+Args:
+    site: 节点索引。
+
+Returns:
+    节点当前标签。
+
+Raises:
+    IndexError: 索引越界时。)doc")
+        .def("get_labels", &GCOWrapper::get_labels, R"doc(导出所有节点的当前标签。
+
+Returns:
+    独立的一维标签数组。)doc")
+        .def("init_label_at_site", &GCOWrapper::init_label_at_site, py::arg("site"), py::arg("label"), R"doc(设置指定节点的标签。
+
+Args:
+    site: 节点索引。
+    label: 标签索引。
+
+Raises:
+    IndexError: 索引越界时。
+    RuntimeError: 图处于求解状态时。)doc")
+        .def_property_readonly("num_sites", &GCOWrapper::num_sites, R"doc(获取节点数。
+
+Returns:
+    节点数量。)doc")
+        .def_property_readonly("num_labels", &GCOWrapper::num_labels, R"doc(获取标签数。
+
+Returns:
+    标签数量。)doc");
+
+    m.def("get_images_edges_vh", &get_images_edges_vh, py::arg("height"), py::arg("width"), R"doc(生成二维网格的垂直和水平邻接边。
+
+Args:
+    height: 正整数高度。
+    width: 正整数宽度。
+
+Returns:
+    形状为 (M, 2) 的零基边索引数组。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。)doc");
+    m.def("get_images_edges_diag", &get_images_edges_diag, py::arg("height"), py::arg("width"), R"doc(生成二维网格的两个对角方向邻接边。
+
+Args:
+    height: 至少为 2 的高度。
+    width: 至少为 2 的宽度。
+
+Returns:
+    形状为 (M, 2) 的零基边索引数组。
+
+Raises:
+    ValueError: 输入形状、类型或参数无效时。
+    OverflowError: 超出原生代价安全范围时。)doc");
 }
