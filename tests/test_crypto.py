@@ -87,3 +87,140 @@ def test_write_failure_is_reported(tmp_path, monkeypatch):
     with pytest.raises(OSError, match='disk full'): c.encrypt_file(src, dst)
     assert dst.read_bytes() == b'keep'
     assert len(list(tmp_path.iterdir())) == 2
+
+
+@pytest.mark.parametrize('operation', ['encrypt_file', 'decrypt_file', 'auto_process_file', 'is_encrypted_file'])
+def test_directory_input_rejected(tmp_path, operation):
+    c = crypto.Crypto('key')
+    args = (tmp_path,) if operation == 'is_encrypted_file' else (tmp_path, tmp_path / 'out')
+    with pytest.raises(ValueError, match='regular file'):
+        getattr(c, operation)(*args)
+
+
+@pytest.mark.skipif(not hasattr(os, 'mkfifo'), reason='POSIX FIFO')
+@pytest.mark.parametrize('operation', ['encrypt_file', 'decrypt_file', 'auto_process_file', 'is_encrypted_file'])
+def test_fifo_rejected_without_blocking(tmp_path, operation):
+    fifo = tmp_path / 'fifo'
+    os.mkfifo(fifo)
+    c = crypto.Crypto('key')
+    args = (fifo,) if operation == 'is_encrypted_file' else (fifo, tmp_path / 'out')
+    with pytest.raises(ValueError, match='regular file'):
+        getattr(c, operation)(*args)
+
+
+def test_symlink_policy(tmp_path):
+    src, alias, dst, target = [tmp_path / x for x in ('src', 'alias', 'dst', 'target')]
+    src.write_bytes(b'keep')
+    target.write_bytes(b'original')
+    try:
+        alias.symlink_to(src)
+        dst.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip('Symbolic links unavailable')
+    c = crypto.Crypto('key')
+    c.encrypt_file(alias, tmp_path / 'enc')
+    assert c.decrypt_memory((tmp_path / 'enc').read_bytes()) == b'keep'
+    with pytest.raises(ValueError, match='symbolic link'):
+        c.encrypt_file(src, dst)
+    assert dst.is_symlink() and target.read_bytes() == b'original'
+
+
+@pytest.mark.parametrize('operation', ['encrypt_file', 'decrypt_file', 'auto_process_file'])
+def test_source_mutation_preserves_destination(tmp_path, monkeypatch, operation):
+    c = crypto.Crypto('key')
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    src.write_bytes(c.encrypt_memory(b'secret') if operation == 'decrypt_file' else b'plain')
+    dst.write_bytes(b'keep')
+    original = crypto.os.fsync
+    def mutate(fd):
+        original(fd)
+        with src.open('ab') as stream:
+            stream.write(b'changed')
+    monkeypatch.setattr(crypto.os, 'fsync', mutate)
+    with pytest.raises(OSError, match='Input file changed'):
+        getattr(c, operation)(src, dst)
+    assert dst.read_bytes() == b'keep'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['dst', 'src']
+
+
+def test_auto_process_opens_source_once(tmp_path, monkeypatch):
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    c = crypto.Crypto('key')
+    src.write_bytes(c.encrypt_memory(b'plain'))
+    original = crypto.os.open
+    count = 0
+    def tracked(path, *args, **kwargs):
+        nonlocal count
+        if os.fspath(path) == os.fspath(src):
+            count += 1
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(crypto.os, 'open', tracked)
+    c.auto_process_file(src, dst)
+    assert count == 1
+    assert dst.read_bytes() == b'plain'
+
+
+def test_long_filename(tmp_path):
+    src = tmp_path / 'src'
+    src.write_bytes(b'plain')
+    dst = tmp_path / ('x' * 240)
+    try:
+        dst.touch()
+    except OSError:
+        pytest.skip('Filesystem path length limit')
+    c = crypto.Crypto('key')
+    c.encrypt_file(src, dst)
+    assert c.decrypt_memory(dst.read_bytes()) == b'plain'
+
+
+def test_file_limit(tmp_path, monkeypatch):
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    c = crypto.Crypto('key')
+    src.write_bytes(b'12345')
+    enc = c.encrypt_memory(b'12345')
+    monkeypatch.setattr(crypto, '_MAX_FILE_BYTES', 4)
+    with pytest.raises(ValueError, match='size limit'):
+        c.encrypt_file(src, dst)
+    src.write_bytes(enc)
+    with pytest.raises(ValueError, match='size limit'):
+        c.decrypt_file(src, dst)
+    assert not dst.exists()
+
+
+def test_replace_failure_preserves_destination(tmp_path, monkeypatch):
+    c = crypto.Crypto('key')
+    src, dst = tmp_path / 'src', tmp_path / 'dst'
+    src.write_bytes(b'plain')
+    dst.write_bytes(b'keep')
+    def fail(*args):
+        raise OSError('replace failed')
+    monkeypatch.setattr(crypto.os, 'replace', fail)
+    with pytest.raises(OSError, match='replace failed'):
+        c.encrypt_file(src, dst)
+    assert dst.read_bytes() == b'keep'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['dst', 'src']
+
+
+def test_streaming_large_file_and_parallel_independent_outputs(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from hashlib import sha256
+    src = tmp_path / 'src'
+    block = os.urandom(1024 * 1024)
+    expected = sha256()
+    with src.open('wb') as f:
+        for _ in range(16):
+            f.write(block)
+            expected.update(block)
+    c = crypto.Crypto('key')
+    def roundtrip(i):
+        enc, dec = tmp_path / f'enc{i}', tmp_path / f'dec{i}'
+        c.encrypt_file(src, enc)
+        c.decrypt_file(enc, dec)
+        with dec.open('rb') as stream:
+            result = sha256()
+            while chunk := stream.read(1024 * 1024):
+                result.update(chunk)
+        assert result.digest() == expected.digest()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(roundtrip, range(4)))
+    assert not list(tmp_path.glob('.sbcr-*.tmp'))
