@@ -45,7 +45,7 @@ abstractHeap::abstractHeap(int size)
 
 abstractHeap::~abstractHeap()
 {
- delete(heap);
+ delete[] heap;
 }
 
 int abstractHeap::upheap(int k)

@@ -169,7 +169,8 @@ public:
 #endif
 	typedef int EnergyTermType;    // 32-bit energy terms
 #endif
-	typedef Energy<EnergyTermType,EnergyTermType,EnergyType> EnergyT;
+	// Widen residual and terminal capacities; input costs remain 32-bit.
+	typedef Energy<EnergyType,EnergyType,EnergyType> EnergyT;
 	typedef EnergyT::Var VarID;
 	typedef int LabelID;                     // Type for labels
 	typedef VarID SiteID;                    // Type for sites

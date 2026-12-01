@@ -103,3 +103,14 @@ def test_save_failure_and_extension(tmp_path,tetra):
 def test_released_mesh(tetra):
     mesh=meshfix.Mesh(*tetra); mesh.release(); mesh.release()
     with pytest.raises(RuntimeError, match="释放"): mesh.to_numpy()
+
+
+@pytest.mark.parametrize('face',['4 0 1 2 99','4 0 1 2 -1','4 0 1 2'])
+def test_malformed_off_does_not_crash(tmp_path,face):
+    path=tmp_path/'bad.off'
+    path.write_text('OFF\n4 1 0\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n'+face+'\n')
+    # A native crash must fail this test without terminating the test runner.
+    import subprocess,sys
+    code="from sindre_bind import meshfix; import sys\ntry: meshfix.load_mesh(sys.argv[1])\nexcept (ValueError,RuntimeError): pass\nelse: raise AssertionError('invalid OFF accepted')"
+    result=subprocess.run([sys.executable,'-c',code,str(path)],capture_output=True,text=True,timeout=15)
+    assert result.returncode==0,result.stderr

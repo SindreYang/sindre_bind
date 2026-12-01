@@ -112,6 +112,10 @@ public:
         if (num_sites < 1 || num_labels < 2) {
             throw std::invalid_argument("Graph requires at least one site and two labels");
         }
+        if (static_cast<long long>(num_sites)*num_labels > std::numeric_limits<int>::max() ||
+            static_cast<long long>(num_labels)*num_labels > std::numeric_limits<int>::max()) {
+            throw std::overflow_error("GCO cost table exceeds supported index range");
+        }
         try {
             gco_ = new GCoptimizationGeneralGraph(num_sites, num_labels);
 #if GCO_DEBUG
@@ -138,8 +142,8 @@ public:
     void set_data_cost(py::array unary) {
         py::buffer_info buf = unary.request();
         if (buf.ndim != 2 ||
-            static_cast<SiteID>(buf.shape[0]) != num_sites_ ||
-            static_cast<LabelID>(buf.shape[1]) != num_labels_) {
+            buf.shape[0] != num_sites_ ||
+            buf.shape[1] != num_labels_) {
             throw std::invalid_argument(
                 "Unary cost shape must be (" + std::to_string(num_sites_) +
                 ", " + std::to_string(num_labels_) + ")");
@@ -227,18 +231,15 @@ public:
                 throw std::invalid_argument("Each edge must satisfy 0 <= site1 < site2 < num_sites");
             }
         }
-        std::vector<int> scaled_weights(n);
+        std::vector<int> scaled_weights;
         if (weights.dtype().is(py::dtype::of<double>())) {
-            auto w = ScaleAndRound<double>(weights, PAIRWISE_SCALE, "edge_weights(double)");
-            std::copy(w.begin(), w.end(), scaled_weights.begin());
+            scaled_weights = ScaleAndRound<double>(weights, PAIRWISE_SCALE, "edge_weights(double)");
         } else if (weights.dtype().is(py::dtype::of<float>())) {
-            auto w = ScaleAndRound<float>(weights, PAIRWISE_SCALE, "edge_weights(float)");
-            std::copy(w.begin(), w.end(), scaled_weights.begin());
+            scaled_weights = ScaleAndRound<float>(weights, PAIRWISE_SCALE, "edge_weights(float)");
         } else if (weights.dtype().is(py::dtype::of<int>()) ||
                    weights.dtype().is(py::dtype::of<long>()) ||
                    weights.dtype().is(py::dtype::of<long long>())) {
-            auto w = ScaleAndRound<long long>(weights, 1, "edge_weights(int)");
-            std::copy(w.begin(), w.end(), scaled_weights.begin());
+            scaled_weights = ScaleAndRound<long long>(weights, 1, "edge_weights(int)");
         } else {
             throw std::invalid_argument("Unsupported dtype for edge weights");
         }
@@ -264,8 +265,8 @@ public:
     void set_smooth_cost(py::array smooth) {
         py::buffer_info buf = smooth.request();
         if (buf.ndim != 2 ||
-            static_cast<LabelID>(buf.shape[0]) != num_labels_ ||
-            static_cast<LabelID>(buf.shape[1]) != num_labels_) {
+            buf.shape[0] != num_labels_ ||
+            buf.shape[1] != num_labels_) {
             throw std::invalid_argument(
                 "Smooth cost shape must be (" + std::to_string(num_labels_) +
                 ", " + std::to_string(num_labels_) + ")");

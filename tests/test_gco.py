@@ -126,3 +126,20 @@ def test_single_cost_update_preserves_other_bulk_costs():
 def test_native_large_edge_index_not_truncated():
     with pytest.raises(ValueError):
         Native(2,2).set_all_neighbors(np.array([2**32],np.int64),np.array([1],np.int64),np.array([1]))
+
+
+@pytest.mark.parametrize('algorithm',['expansion','swap'])
+def test_large_terminal_accumulation(algorithm):
+    # Four expensive edges incident on one vertex overflow an int32 residual.
+    unary=np.array([[0,1000000000]]+[[1000000000,0]]*4,dtype=np.int64)
+    edges=np.array([[0,i] for i in range(1,5)])
+    weights=np.full(4,900000000,dtype=np.int64)
+    smooth=np.array([[0,1],[1,0]],dtype=np.int64)
+    labels=gco.cut_general_graph(edges,weights,unary,smooth,algorithm=algorithm)
+    expected=min(brute_energy(x,unary,edges,weights,smooth) for x in itertools.product(range(2),repeat=5))
+    assert brute_energy(labels,unary,edges,weights,smooth)==expected
+
+
+def test_cost_table_index_overflow():
+    with pytest.raises(OverflowError):
+        Native(100000,100000)

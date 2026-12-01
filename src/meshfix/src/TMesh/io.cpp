@@ -34,6 +34,9 @@
 #include <ctype.h>
 #include <iostream>
 #include <fstream>
+#include <memory>
+#include <vector>
+#include <cmath>
 
 namespace T_MESH
 {
@@ -185,9 +188,9 @@ int Basic_TMesh::load(const char *fname, const bool doupdate)
  else if (as >= EFF_HSIZE && !strncmp(header, EFF_HEADER, EFF_HSIZE)) err = loadEFF(fname);
  else if (as >= PLY_HSIZE && !strncmp(header, PLY_HEADER, PLY_HSIZE)) err = loadPLY(fname);
  else if (as >= IV_HSIZE && !strncmp(header, IV_HEADER, IV_HSIZE)) err = loadIV(fname);
- else if (sameString((char *)(fname+strlen(fname)-4), (char *)".obj")) err = loadOBJ(fname);
- else if (sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) err = loadVerTri(fname);
- else if (sameString((char *)(fname+strlen(fname)-4), (char *)".stl")) err = loadSTL(fname);
+ else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".obj")) err = loadOBJ(fname);
+ else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".tri")) err = loadVerTri(fname);
+ else if (strlen(fname) >= 4 && sameString((char *)(fname+strlen(fname)-4), (char *)".stl")) err = loadSTL(fname);
 
  if (!err && doupdate) eulerUpdate();
  if (!err) TMesh::setFilename(fname);
@@ -415,8 +418,9 @@ int Basic_TMesh::loadOFF(const char *fname)
  Vertex *v;
 
  if ((fp = fopen(fname,"rb")) == NULL) return IO_CANTOPEN;
+ std::unique_ptr<FILE, decltype(&fclose)> file(fp, &fclose);
 
- fscanf(fp,"%255s",s);
+ if (fscanf(fp,"%255s",s) != 1) return IO_FORMAT;
  if (strcmp(s,"OFF") || feof(fp)) return IO_FORMAT;
  do {line = readLineFromFile(fp);} while (line[0] == '#' || line[0] == '\0' || !sscanf(line,"%255s",s));
  if (sscanf(line,"%d %d %d",&nv,&nt,&ne) < 3) return IO_FORMAT;
@@ -426,11 +430,14 @@ int Basic_TMesh::loadOFF(const char *fname)
  skipCommentAndBlankLines(fp);
 
  for (i = 0; i<nv; i++)
-  if (fscanf(fp,"%f %f %f",&x,&y,&z) == 3) V.appendTail(newVertex(x,y,z));
+  if (fscanf(fp,"%f %f %f",&x,&y,&z) == 3 && std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) V.appendTail(newVertex(x,y,z));
   else TMesh::error("\nloadOFF: Couldn't read coordinates for vertex # %d\n",i);
 
- ExtVertex **var = (ExtVertex **)malloc(sizeof(ExtVertex *)*nv);
- i=0; FOREACHVERTEX(v, n) var[i++] = new ExtVertex(v);
+ std::vector<std::unique_ptr<ExtVertex>> owned;
+ std::vector<ExtVertex*> var;
+ owned.reserve(nv);
+ var.reserve(nv);
+ FOREACHVERTEX(v, n) { owned.push_back(std::make_unique<ExtVertex>(v)); var.push_back(owned.back().get()); }
 
  skipCommentAndBlankLines(fp);
 
@@ -444,11 +451,11 @@ int Basic_TMesh::loadOFF(const char *fname)
    for (j=3; j<=i4; j++)
    {
     if (i1 == i2 || i2 == i3 || i3 == i1) TMesh::warning("\nloadOFF: Coincident indexes at triangle %d! Skipping.\n",i);
-    else if (!CreateIndexedTriangle(var, i1, i2, i3)) TMesh::warning("\nloadOFF: This shouldn't happen!!! Skipping triangle.\n");
+    else if (!CreateIndexedTriangle(var.data(), i1, i2, i3)) TMesh::warning("\nloadOFF: This shouldn't happen!!! Skipping triangle.\n");
     i2 = i3;
     if (j<i4)
     {
-     if (fscanf(fp,"%d",&i3) != 1) TMesh::error("\nloadOFF: Couldn't read indexes for face # %d\n",i);
+     if (fscanf(fp,"%d",&i3) != 1 || i3<0 || i3>=nv) TMesh::error("\nloadOFF: Couldn't read indexes for face # %d\n",i);
      else triangulate=1;
     }
    }
@@ -458,7 +465,8 @@ int Basic_TMesh::loadOFF(const char *fname)
 
  TMesh::end_progress();
 
- closeLoadingSession(fp, i, var, (triangulate != 0));
+ owned.clear();
+ closeLoadingSession(file.release(), i, NULL, (triangulate != 0));
  TMesh::setFilename(fname);
 
  return 0;
