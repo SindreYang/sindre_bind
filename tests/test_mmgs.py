@@ -250,7 +250,6 @@ def test_low_memory_refinement_subprocess(budget,capsys):
     """
     import subprocess,sys
     code=r"""
-'''独立验证低内存失败及后续调用恢复。'''
 import sys
 import numpy as np
 from sindre_bind import mmgs
