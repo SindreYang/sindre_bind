@@ -7,3 +7,8 @@ option(SINDRE_BUILD_TRWS "Build TRW-S research optimizer" ON)
 if(SINDRE_BUILD_TRWS)
   add_subdirectory(trws)
 endif()
+
+option(SINDRE_BUILD_QPBO "Build QPBO research optimizer" ON)
+if(SINDRE_BUILD_QPBO)
+  add_subdirectory(qpbo)
+endif()

@@ -6,7 +6,7 @@
 
 - GCO: 二值/多标签、成对能量、alpha-expansion 与 alpha-beta swap。
 - TRW-S: 一般成对能量、非度量/非对称代价、原始浮点代价和能量下界。
-- GraphCut: 成对离散优化公共入口，支持 gco 和 trws 后端。
+- GraphCut: 成对离散优化公共入口，支持 gco、trws 和 qpbo 后端。
 - OptimizationResult: labels、原始目标能量、耗时；无法提供的指标返回 None。
 - 原有 sindre_bind.gco 兼容路径指向同一个 Python 包及原生扩展。
 
@@ -15,7 +15,6 @@
 | 求解器 | 能力 | 上游 |
 | --- | --- | --- |
 | SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
-| QPBO | 非子模二值能量、部分标记 | https://pub.ista.ac.at/~vnk/software.html |
 | LSA-TR | 非子模二值能量近似优化 | https://vision.cs.uwaterloo.ca/code/ |
 | RegionPushRelabel | 大规模规则网格最大流 | https://vision.cs.uwaterloo.ca/code/ |
 | TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
@@ -51,3 +50,8 @@ print(result.labels, result.energy, result.lower_bound)
 默认 100 轮，停止阈值 1e-8；收敛状态未知时返回 None。当前固定标签数量，最多 4096 标签。
 一般成对矩阵每条边需 O(K²) 内存；不适合无条件用于超大多标签图。
 构建选项 SINDRE_BUILD_TRWS 默认开启。原始许可及源码来源见 src/optimization/trws/vendor。
+
+## QPBO
+原生 roof-duality 二值优化，支持每条边的 2x2 矩阵，保留 -1 未确定标签。
+qpbo.solve(unary, edges, weights, pairwise, weak=True) 返回 QPBOResult，部分解的 energy 为 None。
+GraphCut 支持 method='qpbo'，仅限二值问题。构建选项 SINDRE_BUILD_QPBO。
