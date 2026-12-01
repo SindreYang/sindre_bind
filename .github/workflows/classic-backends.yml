@@ -156,8 +156,9 @@ jobs:
   classic-sanitizers:
     name: All four backends / Clang ASan UBSan
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 70
     env:
+      SINDRE_CLASSIC_SANITIZED: '1'
       CC: clang-18
       CXX: clang++-18
       SINDRE_REQUIRE_CLASSICS: '1'
@@ -183,6 +184,8 @@ jobs:
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
           # Do not capture native stderr: Eigen/assert/ASan diagnostics must reach CI.
+          # Stress children retain all 100 sequential + 40 threaded calls;
+          # each operation has a watchdog, even when a native call holds the GIL.
           status=0
           python -X faulthandler -m pytest -s -vv tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py tests/test_lkh.py tests/test_classic_stability.py || status=$?
           if [ "$status" -ne 0 ]; then

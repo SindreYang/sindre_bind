@@ -98,3 +98,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## Windows wheel 动态库修复
 
 5ec89390 的 Windows 三组源码安装验证均通过，但正式 cibuildwheel 在 delvewheel 阶段失败。cp314 日志已证明 CMake 安装 sindre_bind/tbb12.dll，并成功生成原始 wheel；delvewheel 默认从外部搜索导致找不到已存在的 DLL。使用官方 --ignore-existing 与 --analyze-existing，保留内置 DLL 并检查其传递依赖，不跳过 repair。将 Windows oneTBB 目标 OUTPUT_NAME 改为 sindre_tbb_2023_2_0，避免与其他包的 tbb12.dll 混用；由 CMake 链接目标和安装目标同步处理名称。归档检查要求包内私有 DLL 并拒绝通用 tbb12.dll。实际 wheel 安装及全库测试仍为强制门槛。该补丁独立分支暂存，避免取消尚在执行的 ASan 专项。
+
+## ASan Debug 压力时限复核
+
+5ec89390 的专项 37 passed / 1 failed，DenseCRF、LKH、xatlas 的隔离压力均通过；Instant Meshes 基础测试通过，压力子进程到 600 秒总时限时仍在重复执行。最后一次完整调用在 18:23:29.009 完成，下一次调用在 18:23:29.010 开始，18:23:32.602 被总时限终止。因此不能将该日志断言为死锁。保留 100 顺序 + 40 线程池调用和异常网格用例，增加每次操作/线程池进展的 faulthandler watchdog（Release 60 秒，ASan Debug 120 秒）、每十次进展时间；ASan Debug 总时限 1800 秒，Release 600 秒保持不变。若独立操作阻塞，子进程打印栈并以非零状态退出，禁止仅延长时限掩盖卡死。Linux 正式 wheel 及 Ubuntu 22.04 实际安装已通过；Windows DLL 修复一并纳入此次 PR 更新。尚需最新构建、完整压力、性能和泄漏专项验收。

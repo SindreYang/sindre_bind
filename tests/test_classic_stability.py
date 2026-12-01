@@ -1,5 +1,7 @@
 """Run each backend in a subprocess; a native abort, hang or bad result fails CI."""
 import concurrent.futures
+import faulthandler
+import time
 import importlib.util
 import os
 from pathlib import Path
@@ -61,11 +63,37 @@ def defects(name):
             pass
 
 def child(name):
+    # ASan Debug has substantial overhead. Preserve the original workload,
+    # but fail a stalled individual operation rather than only a total budget.
+    watchdog = 120 if os.environ.get("SINDRE_CLASSIC_SANITIZED") == "1" else 60
+    started = time.monotonic()
     for i in range(100):
-        worker(name,i)
+        faulthandler.dump_traceback_later(watchdog, exit=True)
+        try:
+            worker(name,i)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+        if (i+1)%10 == 0:
+            print(f"{name}: sequential {i+1}/100, {time.monotonic()-started:.2f}s", flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda i:worker(name,i),range(40)))
-    defects(name)
+        # A watchdog outside the workers also works if a native call holds
+        # the GIL; every completed future resets the progress deadline.
+        faulthandler.dump_traceback_later(watchdog, exit=True)
+        try:
+            futures = [pool.submit(worker,name,i) for i in range(40)]
+            for i,future in enumerate(concurrent.futures.as_completed(futures)):
+                future.result()
+                faulthandler.dump_traceback_later(watchdog, exit=True)
+                if (i+1)%10 == 0:
+                    print(f"{name}: threaded {i+1}/40, {time.monotonic()-started:.2f}s", flush=True)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+    faulthandler.dump_traceback_later(watchdog, exit=True)
+    try:
+        defects(name)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+    print(f"{name}: completed all stress cases in {time.monotonic()-started:.2f}s", flush=True)
 
 @pytest.mark.parametrize("name",["densecrf","lkh","xatlas","instant_meshes"])
 def test_isolated(name):
@@ -73,8 +101,9 @@ def test_isolated(name):
         if os.environ.get("SINDRE_REQUIRE_CLASSICS")=="1":
             pytest.fail("required backend is missing: "+name)
         pytest.skip("backend not staged")
+    total_timeout = 1800 if os.environ.get("SINDRE_CLASSIC_SANITIZED") == "1" else 600
     subprocess.run([sys.executable,"-X","faulthandler",str(Path(__file__).resolve()),name],
-                   check=True,timeout=600)
+                   check=True,timeout=total_timeout)
 
 if __name__=="__main__":
     child(sys.argv[1])
