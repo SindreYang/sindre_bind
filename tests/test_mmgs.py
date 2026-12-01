@@ -77,3 +77,18 @@ print("MMGS_REPEAT_OK")
                      capture_output=True,text=True,timeout=90)
     assert r.returncode==0,r.stdout+r.stderr
     assert "MMGS_REPEAT_OK" in r.stdout
+
+
+def test_sharp_fold_preserves_ridge(patch):
+    v,f=patch
+    # Two planar half patches meeting at a sharp ridge along x=.5.
+    v[:,2]=np.abs(v[:,0]-.5)
+    ridge=np.flatnonzero(v[:,0]==.5)
+    edges=np.column_stack((ridge[:-1],ridge[1:]))
+    a,b=mmgs.remesh(v,f,hmin=.06,hmax=.22,hausd=.005,
+                    feature_edges=edges,fixed_vertices=ridge[[0,-1]])
+    assert np.isfinite(a).all() and b.min()>=0 and b.max()<len(a)
+    for point in v[ridge[[0,-1]]]:
+        assert np.min(np.linalg.norm(a-point,axis=1))<1e-9
+    # Surface must remain close to either original plane.
+    assert np.max(np.abs(a[:,2]-np.abs(a[:,0]-.5)))<.015
