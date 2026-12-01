@@ -6,7 +6,7 @@ def _indices(a):
     a=np.asarray(a)
     if a.dtype.kind not in "iu":
         raise TypeError("indices must be integers")
-    return np.ascontiguousarray(a,dtype=np.int64)
+    return np.require(a,dtype=np.int64,requirements=["C","A"])
 
 def _mask(a):
     a=np.asarray(a)
@@ -21,7 +21,7 @@ def _values(a):
     a=np.asarray(a)
     if a.dtype.kind not in "fiub":
         raise TypeError("expected real numeric data")
-    return np.ascontiguousarray(a,dtype=np.float32)
+    return np.require(a,dtype=np.float32,requirements=["C","A"])
 
 def _iterations(method, iterations):
     if method not in ("forward","smooth"):
