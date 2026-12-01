@@ -1,0 +1,164 @@
+// Modified CPU-only rasterizer from Tencent Hunyuan3D-2.1.
+// Upstream blobs: rasterizer.cpp b3ff69f5abe309be2784303d384524774708c2a3; rasterizer.h cf4f9870bda0714763e4236f85293ca7cef7d51f.
+// See ../LICENSE and ../NOTICE. Retains triangle bounding box and signed-area
+// barycentric coverage, z test and perspective-correct interpolation; removes
+// Torch and packed integer depth tokens. Horizontal bands have disjoint writes.
+#include <pybind11/pybind11.h>
+#include <pybind11/numpy.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <thread>
+#include <vector>
+#include <stdexcept>
+
+namespace py = pybind11;
+using F64 = py::array_t<double, py::array::c_style | py::array::forcecast>;
+using I64 = py::array_t<int64_t, py::array::c_style>;
+struct Vertex { double x,y,z,invw; bool front; };
+struct Triangle {
+    std::array<Vertex,3> v;
+    double inv_area;
+    int xmin,xmax,ymin,ymax;
+    int32_t id;
+};
+static double signed_area(const Vertex& a,const Vertex& b,const Vertex& c) {
+    return (c.x-a.x)*(b.y-a.y)-(b.x-a.x)*(c.y-a.y);
+}
+static int lower_bound(double v,int limit) {
+    return static_cast<int>(std::clamp(std::ceil(v-.5),0.0,double(limit)));
+}
+static int upper_bound(double v,int limit) {
+    return static_cast<int>(std::clamp(std::floor(v-.5)+1.0,0.0,double(limit)));
+}
+static std::vector<Triangle> prepare(const F64& clip,const I64& faces,int width,int height) {
+    if(clip.ndim()!=2||clip.shape(1)!=4) throw py::value_error("clip_vertices must have shape (N,4)");
+    if(faces.ndim()!=2||faces.shape(1)!=3) throw py::value_error("faces must have shape (M,3)");
+    if(faces.shape(0)>std::numeric_limits<int32_t>::max()) throw std::overflow_error("too many faces");
+    std::vector<Vertex> vertices;
+    vertices.reserve(static_cast<size_t>(clip.shape(0)));
+    for(py::ssize_t i=0;i<clip.shape(0);++i) {
+        const auto* p=clip.data()+4*i;
+        for(int k=0;k<4;++k) if(!std::isfinite(p[k])) throw py::value_error("clip vertices must be finite");
+        if(p[3]<=0) { vertices.push_back({0,0,0,0,false}); continue; }
+        const double invw=1.0/p[3];
+        const double x=p[0]/p[3],y=p[1]/p[3],z=p[2]/p[3];
+        if(!std::isfinite(invw)||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z)||
+           std::max({std::abs(x),std::abs(y),std::abs(z)})>1e100)
+            throw py::value_error("unrepresentable perspective projection");
+        // Preserve Hunyuan pixel-center convention: NDC -1 and +1 map to
+        // first and last pixel centers. Image row zero corresponds to NDC y=-1.
+        vertices.push_back({(x*.5+.5)*(width-1)+.5,(y*.5+.5)*(height-1)+.5,z,invw,true});
+    }
+    std::vector<Triangle> result;
+    result.reserve(static_cast<size_t>(faces.shape(0)));
+    for(py::ssize_t i=0;i<faces.shape(0);++i) {
+        Triangle t{};
+        int front=0;
+        for(int k=0;k<3;++k) {
+            const auto j=faces.data()[3*i+k];
+            if(j<0||static_cast<uint64_t>(j)>=vertices.size()) throw py::value_error("face index out of range");
+            t.v[k]=vertices[static_cast<size_t>(j)];
+            front+=t.v[k].front;
+        }
+        if(front==0) continue;
+        if(front!=3) throw py::value_error("triangle crosses w=0; clip geometry before rasterization");
+        const auto& [a,b,c]=t.v;
+        const double area=signed_area(a,b,c);
+        if(area==0.0) continue;
+        if(!std::isfinite(area)||!std::isfinite(1.0/area)) throw py::value_error("unrepresentable projected triangle");
+        t.inv_area=1.0/area;
+        t.xmin=lower_bound(std::min({a.x,b.x,c.x}),width);
+        t.xmax=upper_bound(std::max({a.x,b.x,c.x}),width);
+        t.ymin=lower_bound(std::min({a.y,b.y,c.y}),height);
+        t.ymax=upper_bound(std::max({a.y,b.y,c.y}),height);
+        if(t.xmin>=t.xmax||t.ymin>=t.ymax) continue;
+        t.id=static_cast<int32_t>(i);
+        result.push_back(t);
+    }
+    return result;
+}
+static void render_band(const std::vector<Triangle>& ts,const std::vector<size_t>& ids,
+                        int begin,int end,int width,int32_t* face,float* bary,double* depth) noexcept {
+    for(size_t ti:ids) {
+        const auto& t=ts[ti];
+        const auto& [a,b,c]=t.v;
+        const double scale=std::max({a.invw,b.invw,c.invw});
+        const double wa=a.invw/scale,wb=b.invw/scale,wc=c.invw/scale;
+        // Barycentric gradients, invariant within a triangle.
+        const double dbdx=(c.y-a.y)*(-t.inv_area);
+        const double dgdx=(b.y-a.y)*t.inv_area;
+        for(int y=std::max(t.ymin,begin);y<std::min(t.ymax,end);++y) {
+            const Vertex p{t.xmin+.5,y+.5,0,0,true};
+            const double beta0=signed_area(a,p,c)*t.inv_area;
+            const double gamma0=signed_area(a,b,p)*t.inv_area;
+            for(int x=t.xmin;x<t.xmax;++x) {
+                const double beta=beta0+dbdx*(x-t.xmin);
+                const double gamma=gamma0+dgdx*(x-t.xmin);
+                const double alpha=1.0-beta-gamma;
+                constexpr double eps=1e-10;
+                if(alpha < -eps || beta < -eps || gamma < -eps ||
+                   alpha > 1+eps || beta > 1+eps || gamma > 1+eps) continue;
+                const double aa=std::max(0.0,alpha),bb=std::max(0.0,beta),cc=std::max(0.0,gamma);
+                const double total=aa+bb+cc;
+                const double z=(aa*a.z+bb*b.z+cc*c.z)/total;
+                if(z < -1.0 || z > 1.0 || !std::isfinite(z)) continue;
+                const double d=z*.5+.5;
+                const size_t pix=static_cast<size_t>(y)*static_cast<size_t>(width)+static_cast<size_t>(x);
+                if(d>=depth[pix]) continue; // ascending face order breaks ties
+                const double u=aa*wa,v=bb*wb,w=cc*wc,s=u+v+w;
+                if(!(s>0.0)||!std::isfinite(s)) continue;
+                depth[pix]=d; face[pix]=t.id;
+                bary[pix*3]=static_cast<float>(u/s);
+                bary[pix*3+1]=static_cast<float>(v/s);
+                bary[pix*3+2]=static_cast<float>(w/s);
+            }
+        }
+    }
+}
+static py::tuple rasterize(const F64& clip,const I64& faces,int width,int height,int threads,size_t max_pixels) {
+    if(width<2||height<2) throw py::value_error("width and height must be >= 2");
+    if(threads<0||threads>32) throw py::value_error("threads must be in [0,32]");
+    const size_t w=static_cast<size_t>(width),h=static_cast<size_t>(height);
+    if(w>max_pixels/h || w*h>static_cast<size_t>(std::numeric_limits<py::ssize_t>::max())/24)
+        throw py::value_error("image exceeds pixel budget");
+    const auto ts=prepare(clip,faces,width,height);
+    py::array_t<int32_t> face({py::ssize_t(height),py::ssize_t(width)});
+    py::array_t<float> bary({py::ssize_t(height),py::ssize_t(width),py::ssize_t(3)});
+    py::array_t<double> depth({py::ssize_t(height),py::ssize_t(width)});
+    auto* f=face.mutable_data(); auto* b=bary.mutable_data(); auto* d=depth.mutable_data();
+    int nt=threads?threads:static_cast<int>(std::clamp(std::thread::hardware_concurrency(),1u,8u));
+    nt=std::min(nt,height);
+    if(ts.size()<128||w*h<65536) nt=1;
+    {
+        py::gil_scoped_release release;
+        std::fill_n(f,w*h,int32_t(-1));
+        std::fill_n(b,w*h*3,0.f);
+        std::fill_n(d,w*h,std::numeric_limits<double>::infinity());
+        // Bounded band lists, no atomic depth buffer, deterministic per-band order.
+        std::vector<std::vector<size_t>> bins(static_cast<size_t>(nt));
+        std::vector<int> boundaries(static_cast<size_t>(nt)+1);
+        for(int i=0;i<=nt;++i)
+            boundaries[i]=static_cast<int>(static_cast<int64_t>(height)*i/nt);
+        for(size_t i=0;i<ts.size();++i) {
+            for(int j=0;j<nt;++j)
+                if(ts[i].ymin<boundaries[j+1]&&ts[i].ymax>boundaries[j])
+                    bins[j].push_back(i);
+        }
+        if(nt==1) render_band(ts,bins[0],0,height,width,f,b,d);
+        else {
+            std::vector<std::jthread> workers;
+            workers.reserve(static_cast<size_t>(nt));
+            for(int j=0;j<nt;++j) workers.emplace_back([&,j]{
+                render_band(ts,bins[j],boundaries[j],boundaries[j+1],width,f,b,d);
+            });
+        }
+    }
+    return py::make_tuple(face,bary,depth);
+}
+PYBIND11_MODULE(_rasterizer,m) {
+    m.def("rasterize",&rasterize,py::arg("clip_vertices"),py::arg("faces").noconvert(),
+        py::arg("width"),py::arg("height"),py::arg("threads")=0,py::arg("max_pixels")=16777216);
+}
