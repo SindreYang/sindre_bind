@@ -1,0 +1,185 @@
+"""四个经典原生算法的固定输入性能与资源生命周期验收。"""
+import argparse
+import gc
+import json
+import os
+from pathlib import Path
+import platform
+import statistics
+import subprocess
+import sys
+from time import perf_counter
+
+import numpy as np
+
+BACKENDS = ("densecrf", "instant_meshes", "xatlas", "lkh")
+
+
+def sphere(level):
+    """生成闭合八面体细分球，避免外部模型和随机拓扑。
+
+    Args:
+        level: 细分次数。
+
+    Returns:
+        顶点和三角面数组。
+    """
+    v = [[1.,0,0],[-1.,0,0],[0,1.,0],[0,-1.,0],[0,0,1.],[0,0,-1.]]
+    f = [(0,2,4),(2,1,4),(1,3,4),(3,0,4),
+         (2,0,5),(1,2,5),(3,1,5),(0,3,5)]
+    for _ in range(level):
+        edges = {}
+        out = []
+        def mid(a,b):
+            key = tuple(sorted((a,b)))
+            if key not in edges:
+                q = np.asarray(v[a])+v[b]
+                edges[key] = len(v)
+                v.append((q/np.linalg.norm(q)).tolist())
+            return edges[key]
+        for a,b,c in f:
+            ab,bc,ca = mid(a,b),mid(b,c),mid(c,a)
+            out.extend(((a,ab,ca),(ab,b,bc),(ca,bc,c),(ab,bc,ca)))
+        f = out
+    return np.asarray(v,dtype=np.float32),np.asarray(f,dtype=np.int32)
+
+
+def make_case(name, size):
+    """构造可重复的算法调用和结果验证函数。
+
+    Args:
+        name: 后端名。
+        size: 点数、节点数或球面细分级别。
+
+    Returns:
+        调用函数及输入规模元数据。
+    """
+    rng = np.random.default_rng(4129)
+    if name == "densecrf":
+        from sindre_bind.densecrf import DenseCRF
+        unary = rng.random((size,8),dtype=np.float32)
+        features = rng.random((size,3),dtype=np.float32)*8
+        def run():
+            model= DenseCRF(size,8)
+            model.set_unary(unary)
+            model.add_features(features,weight=1)
+            result=model.inference(5)
+            assert result.shape == unary.shape and np.isfinite(result).all()
+            np.testing.assert_allclose(result.sum(axis=1),1,atol=2e-5)
+        return run, {"points":size,"classes":8,"iterations":5}
+    if name == "lkh":
+        from sindre_bind.lkh import solve_tsp
+        # Integer rounded Euclidean circle; optimum is the perimeter, up to rounding.
+        theta=np.arange(size)*2*np.pi/size
+        xy=np.column_stack((np.cos(theta),np.sin(theta)))
+        d=np.rint(np.linalg.norm(xy[:,None]-xy[None,:],axis=2)*1000).astype(np.int64)
+        perimeter=int(d[np.arange(size),np.roll(np.arange(size),-1)].sum())
+        def run():
+            t=solve_tsp(d,runs=1)
+            assert t[0]==t[-1] and np.array_equal(np.sort(t[:-1]),np.arange(size))
+            assert int(d[t[:-1],t[1:]].sum()) <= perimeter
+        return run, {"nodes":size,"runs":1,"reference_perimeter":perimeter}
+    v,f=sphere(size)
+    if name == "instant_meshes":
+        from sindre_bind.instant_meshes import remesh
+        def run():
+            a,b=remesh(v,f,target_vertex_count=max(50,len(v)//2),posy=3,rosy=6,deterministic=True)
+            assert len(a) and len(b) and np.isfinite(a).all()
+            assert b.shape[1]==3 and b.min()>=0 and b.max()<len(a)
+    else:
+        from sindre_bind.xatlas import parametrize
+        def run():
+            m,b,uv=parametrize(v,f)
+            assert len(m)==len(uv) and len(b)==len(f) and np.isfinite(uv).all()
+            assert m.min()>=0 and m.max()<len(v) and b.min()>=0 and b.max()<len(m)
+    return run, {"vertices":len(v),"faces":len(f),"subdivision":size}
+
+
+def rss_bytes():
+    """读取 Linux 当前 RSS，不使用历史峰值。
+
+    Returns:
+        RSS 字节数。
+    """
+    with open("/proc/self/statm",encoding="ascii") as stream:
+        return int(stream.read().split()[1])*os.sysconf("SC_PAGE_SIZE")
+
+
+def measure(name, size, repeats, lifecycle):
+    """测量端到端耗时和预热后的重复调用 RSS。
+
+    Args:
+        name: 后端名。
+        size: 输入规模。
+        repeats: 计时次数。
+        lifecycle: 额外生命周期重复次数。
+
+    Returns:
+        可序列化的测量结果。
+    """
+    run, meta = make_case(name,size)
+    for _ in range(3):
+        run()
+    gc.collect()
+    start_rss=rss_bytes()
+    timings=[]
+    for _ in range(repeats):
+        start=perf_counter()
+        run()
+        timings.append(perf_counter()-start)
+    samples=[start_rss]
+    for i in range(lifecycle):
+        run()
+        if (i+1)%10==0 or i+1==lifecycle:
+            gc.collect()
+            samples.append(rss_bytes())
+    return {"backend":name,"input":meta,"times_s":timings,
+            "median_s":statistics.median(timings),"max_s":max(timings),
+            "rss_bytes":samples,"rss_growth_bytes":samples[-1]-samples[0],
+            "lifecycle_calls":lifecycle}
+
+
+def main():
+    """执行独立进程基准或 LeakSanitizer 生命周期用例。"""
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--child",choices=BACKENDS)
+    p.add_argument("--size",type=int)
+    p.add_argument("--repeats",type=int,default=5)
+    p.add_argument("--lifecycle",type=int,default=30)
+    p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--leak",action="store_true")
+    a=p.parse_args()
+    if a.repeats<1 or a.lifecycle<0:
+        p.error("invalid repeat count")
+    if a.child:
+        result=measure(a.child,a.size,a.repeats,a.lifecycle)
+        a.output.write_text(json.dumps(result,indent=2),encoding="utf-8")
+        print(json.dumps(result),flush=True)
+        return
+    a.output.mkdir(parents=True,exist_ok=True)
+    scales={"densecrf":(2000,20000,100000),"instant_meshes":(2,4,5),
+            "xatlas":(2,4,5),"lkh":(32,128,512)}
+    results=[]
+    errors=[]
+    for name,sizes in scales.items():
+        for size in sizes[:1] if a.leak else sizes:
+            output=a.output/f"{name}-{size}.json"
+            command=[sys.executable,"-X","faulthandler",str(Path(__file__).resolve()),
+                     "--child",name,"--size",str(size),"--output",str(output),
+                     "--repeats",str(1 if a.leak else a.repeats),
+                     "--lifecycle",str(20 if a.leak else (a.lifecycle if size==sizes[0] else 0))]
+            try:
+                subprocess.run(command,check=True,timeout=1200)
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                errors.append({"backend":name,"size":size,"error":str(exc)})
+            if output.exists():
+                results.append(json.loads(output.read_text(encoding="utf-8")))
+    report={"platform":platform.platform(),"python":sys.version,"leak_mode":a.leak,
+            "results":results,"errors":errors}
+    (a.output/"summary.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    if errors:
+        raise SystemExit(f"{len(errors)} benchmark/leak subprocesses failed")
+
+
+if __name__=="__main__":
+    main()

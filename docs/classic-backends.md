@@ -102,3 +102,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## ASan Debug 压力时限复核
 
 5ec89390 的专项 37 passed / 1 failed，DenseCRF、LKH、xatlas 的隔离压力均通过；Instant Meshes 基础测试通过，压力子进程到 600 秒总时限时仍在重复执行。最后一次完整调用在 18:23:29.009 完成，下一次调用在 18:23:29.010 开始，18:23:32.602 被总时限终止。因此不能将该日志断言为死锁。保留 100 顺序 + 40 线程池调用和异常网格用例，增加每次操作/线程池进展的 faulthandler watchdog（Release 60 秒，ASan Debug 120 秒）、每十次进展时间；ASan Debug 总时限 1800 秒，Release 600 秒保持不变。若独立操作阻塞，子进程打印栈并以非零状态退出，禁止仅延长时限掩盖卡死。Linux 正式 wheel 及 Ubuntu 22.04 实际安装已通过；Windows DLL 修复一并纳入此次 PR 更新。尚需最新构建、完整压力、性能和泄漏专项验收。
+
+## 独立性能与泄漏验收
+
+固定种子 DenseCRF（2k/20k/100k 点，8 类，5 次迭代），闭合细分球 Instant Meshes/xatlas（128/2048/8192 面），LKH（32/128/512 节点圆周整数距离）。每个规模独立进程，预热 3 次，计时 5 次并验证结果；小规模重复 30 次记录当前 RSS。RSS 仅反映驻留内存趋势，不直接证明泄漏。独立 Debug LeakSanitizer 子进程每个后端执行 20 次生命周期调用，启用 detect_leaks=1、无预设抑制规则、保留原始日志及 JSON；有报告时必须区分 Python/NumPy 运行时与原生模块。暂不设未经测量的性能阈值或声称与上游等速。新工作流先在独立分支运行，不打断 PR 主验收。
