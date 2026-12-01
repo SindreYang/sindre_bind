@@ -55,7 +55,7 @@ jobs:
           os.environ["LD_PRELOAD"] = os.environ["SINDRE_ASAN_PRELOAD"]
           os.environ["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
           os.environ["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-          os.environ["LSAN_OPTIONS"] = "exitcode=23:report_objects=1"
+          os.environ["LSAN_OPTIONS"] = "exitcode=23:report_objects=0"
           os.environ["PYTHONMALLOC"] = "malloc"
           sys.argv = ["benchmarks/classic_benchmark.py", "--leak", "--output", "classic-quality/leaks"]
           runpy.run_path(sys.argv[0], run_name="__main__")

@@ -4118,7 +4118,9 @@ static void nlRowColumnClear(NLRowColumn* c)
 
 static int nlCoeffCompare(const void* p1, const void* p2)
 {
-	return (((NLCoeff*)(p2))->index < ((NLCoeff*)(p1))->index);
+	const uint32_t a = static_cast<const NLCoeff*>(p1)->index;
+	const uint32_t b = static_cast<const NLCoeff*>(p2)->index;
+	return (a > b) - (a < b);
 }
 
 static void nlRowColumnSort(NLRowColumn* c)
@@ -4128,8 +4130,10 @@ static void nlRowColumnSort(NLRowColumn* c)
 
 /* CRSMatrix data structure */
 
-static void nlCRSMatrixDestroy(NLCRSMatrix* M)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlCRSMatrixDestroy(NLMatrix matrix)
 {
+	NLCRSMatrix* M = reinterpret_cast<NLCRSMatrix*>(matrix);
 	NL_DELETE_ARRAY(M->val);
 	NL_DELETE_ARRAY(M->rowptr);
 	NL_DELETE_ARRAY(M->colind);
@@ -4149,8 +4153,10 @@ static void nlCRSMatrixMultSlice(NLCRSMatrix* M, const double* x, double* y, uin
 	}
 }
 
-static void nlCRSMatrixMult(NLCRSMatrix* M, const double* x, double* y)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlCRSMatrixMult(NLMatrix matrix, const double* x, double* y)
 {
+	NLCRSMatrix* M = reinterpret_cast<NLCRSMatrix*>(matrix);
 	int nslices = (int)(M->nslices);
 	for (int slice = 0; slice < nslices; ++slice)
 		nlCRSMatrixMultSlice(M, x, y, M->sliceptr[slice], M->sliceptr[slice + 1]);
@@ -4161,8 +4167,8 @@ static void nlCRSMatrixConstruct(NLCRSMatrix* M, uint32_t m, uint32_t n, uint32_
 	M->m = m;
 	M->n = n;
 	M->type = NL_MATRIX_CRS;
-	M->destroy_func = (NLDestroyMatrixFunc)nlCRSMatrixDestroy;
-	M->mult_func = (NLMultMatrixVectorFunc)nlCRSMatrixMult;
+	M->destroy_func = nlCRSMatrixDestroy;
+	M->mult_func = nlCRSMatrixMult;
 	M->nslices = nslices;
 	M->val = NL_NEW_ARRAY(double, nnz);
 	NL_CLEAR_ARRAY(double, M->val, nnz);
@@ -4183,8 +4189,10 @@ static void nlSparseMatrixDestroyRowColumns(NLSparseMatrix* M)
 	NL_DELETE_ARRAY(M->row);
 }
 
-static void nlSparseMatrixDestroy(NLSparseMatrix* M)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlSparseMatrixDestroy(NLMatrix matrix)
 {
+	NLSparseMatrix* M = reinterpret_cast<NLSparseMatrix*>(matrix);
 	XA_DEBUG_ASSERT(M->type == NL_MATRIX_SPARSE_DYNAMIC);
 	nlSparseMatrixDestroyRowColumns(M);
 	NL_DELETE_ARRAY(M->diag);
@@ -4237,8 +4245,10 @@ static void nlSparseMatrix_mult_rows(NLSparseMatrix* A,	const double* x, double*
 	}
 }
 
-static void nlSparseMatrixMult(NLSparseMatrix* A, const double* x, double* y)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlSparseMatrixMult(NLMatrix matrix, const double* x, double* y)
 {
+	NLSparseMatrix* A = reinterpret_cast<NLSparseMatrix*>(matrix);
 	XA_DEBUG_ASSERT(A->type == NL_MATRIX_SPARSE_DYNAMIC);
 	nlSparseMatrix_mult_rows(A, x, y);
 }
@@ -4248,12 +4258,12 @@ static void nlSparseMatrixConstruct(NLSparseMatrix* M, uint32_t m, uint32_t n)
 	M->m = m;
 	M->n = n;
 	M->type = NL_MATRIX_SPARSE_DYNAMIC;
-	M->destroy_func = (NLDestroyMatrixFunc)nlSparseMatrixDestroy;
-	M->mult_func = (NLMultMatrixVectorFunc)nlSparseMatrixMult;
+	M->destroy_func = nlSparseMatrixDestroy;
+	M->mult_func = nlSparseMatrixMult;
 	M->row = NL_NEW_ARRAY(NLRowColumn, m);
 	NL_CLEAR_ARRAY(NLRowColumn, M->row, m);
 	M->row_capacity = m;
-	for (uint32_t i = 0; i < n; i++)
+	for (uint32_t i = 0; i < m; i++)
 		nlRowColumnConstruct(&(M->row[i]));
 	M->row_capacity = 0;
 	M->column = nullptr;
@@ -4471,13 +4481,17 @@ struct NLJacobiPreconditioner
 	double* diag_inv;
 };
 
-static void nlJacobiPreconditionerDestroy(NLJacobiPreconditioner* M)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlJacobiPreconditionerDestroy(NLMatrix matrix)
 {
+	NLJacobiPreconditioner* M = reinterpret_cast<NLJacobiPreconditioner*>(matrix);
 	NL_DELETE_ARRAY(M->diag_inv);
 }
 
-static void nlJacobiPreconditionerMult(NLJacobiPreconditioner* M, const double* x, double* y)
+// Match the OpenNL callback signature exactly (no incompatible function pointer cast).
+static void nlJacobiPreconditionerMult(NLMatrix matrix, const double* x, double* y)
 {
+	NLJacobiPreconditioner* M = reinterpret_cast<NLJacobiPreconditioner*>(matrix);
 	for (uint32_t i = 0; i < M->n; ++i)
 		y[i] = x[i] * M->diag_inv[i];
 }
@@ -4494,8 +4508,8 @@ static NLMatrix nlNewJacobiPreconditioner(NLMatrix M_in)
 	result->m = M->m;
 	result->n = M->n;
 	result->type = NL_MATRIX_OTHER;
-	result->destroy_func = (NLDestroyMatrixFunc)nlJacobiPreconditionerDestroy;
-	result->mult_func = (NLMultMatrixVectorFunc)nlJacobiPreconditionerMult;
+	result->destroy_func = nlJacobiPreconditionerDestroy;
+	result->mult_func = nlJacobiPreconditionerMult;
 	result->diag_inv = NL_NEW_ARRAY(double, M->n);
 	NL_CLEAR_ARRAY(double, result->diag_inv, M->n);
 	for (uint32_t i = 0; i < M->n; ++i)

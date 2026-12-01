@@ -106,3 +106,7 @@ Instant Meshes 核心使用 std::numbers::pi 替换非标准 M_PI，保持 doubl
 ## 独立性能与泄漏验收
 
 固定种子 DenseCRF（2k/20k/100k 点，8 类，5 次迭代），闭合细分球 Instant Meshes/xatlas（128/2048/8192 面），LKH（32/128/512 节点圆周整数距离）。每个规模独立进程，预热 3 次，计时 5 次并验证结果；小规模重复 30 次记录当前 RSS。RSS 仅反映驻留内存趋势，不直接证明泄漏。独立 Debug LeakSanitizer 子进程每个后端执行 20 次生命周期调用，启用 detect_leaks=1、无预设抑制规则、保留原始日志及 JSON；有报告时必须区分 Python/NumPy 运行时与原生模块。暂不设未经测量的性能阈值或声称与上游等速。新工作流先在独立分支运行，不打断 PR 主验收。
+
+## xatlas OpenNL 与泄漏复验
+
+245f4aa9 Release 12 组全部通过，LSan 发现 xatlas 球面参数化在 OpenNL 的不匹配函数指针调用触发 UBSan（nlSparseMatrixDestroy，4047 行）。将 CRS、Sparse、Jacobi 的六个回调统一为 NLMatrix 签名，在回调内恢复实际类型，移除不兼容函数指针转换；修正稀疏矩阵 row 初始化使用 m 行，以及 qsort 比较器三态返回值。算法主体不重写。其它三个模块退出时的 LSan 报告主要来自 CPython 分配路径，不能据此判定无泄漏或确认原生泄漏。独立同环境预热基线与 20 次调用子进程，在解释器存活时执行真实 __lsan_do_recoverable_leak_check，保留未抑制日志，任一失败仍使验收失败；不把解释器退出时的内存报告混入作用域验收。Windows Python 3.14 正式私有 DLL wheel 已通过，3.12/3.13 待完成。此次测试分支暂不覆盖正在执行的 PR CI。main 已推进至 07dd367b，需后续三方合并并补齐中文注释规范。

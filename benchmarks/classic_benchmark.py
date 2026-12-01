@@ -148,10 +148,32 @@ def main():
     p.add_argument("--lifecycle",type=int,default=30)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--leak",action="store_true")
+    p.add_argument("--baseline",action="store_true")
+    p.add_argument("--scoped-leak",action="store_true")
     a=p.parse_args()
     if a.repeats<1 or a.lifecycle<0:
         p.error("invalid repeat count")
     if a.child:
+        if a.baseline or a.scoped_leak:
+            import ctypes
+            check=ctypes.CDLL(None).__lsan_do_recoverable_leak_check
+            check.restype=ctypes.c_int
+            check.argtypes=[]
+            run,meta=make_case(a.child,a.size)
+            run()  # Identical warm-up and imports for baseline and workload.
+            gc.collect()
+            if not a.baseline:
+                for _ in range(a.lifecycle):
+                    run()
+                gc.collect()
+            status=check()
+            result={"backend":a.child,"input":meta,"baseline":a.baseline,
+                    "lifecycle_calls":0 if a.baseline else a.lifecycle,"lsan_status":status}
+            a.output.write_text(json.dumps(result,indent=2),encoding="utf-8")
+            print(json.dumps(result),flush=True)
+            if status:
+                raise SystemExit(23)
+            return
         result=measure(a.child,a.size,a.repeats,a.lifecycle)
         a.output.write_text(json.dumps(result,indent=2),encoding="utf-8")
         print(json.dumps(result),flush=True)
@@ -168,6 +190,29 @@ def main():
                      "--child",name,"--size",str(size),"--output",str(output),
                      "--repeats",str(1 if a.leak else a.repeats),
                      "--lifecycle",str(20 if a.leak else (a.lifecycle if size==sizes[0] else 0))]
+            if a.leak:
+                # Keep unsuppressed LSan logs for both the loaded/warmed baseline
+                # and workload. Check while Python is alive, before shutdown noise.
+                baseline=a.output/f"{name}-{size}-baseline.json"
+                base_command=command.copy()
+                base_command[base_command.index(str(output))]=str(baseline)
+                base_command += ["--baseline"]
+                env=dict(os.environ,ASAN_OPTIONS="detect_leaks=1:halt_on_error=1:leak_check_at_exit=0",LSAN_OPTIONS="exitcode=23:report_objects=0")
+                with (a.output/f"{name}-baseline.log").open("w") as log:
+                    result=subprocess.run(base_command,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
+                if result.returncode:
+                    errors.append({"backend":name,"size":size,"error":"loaded baseline LSan failed", "code":result.returncode})
+                command += ["--scoped-leak"]
+                try:
+                    with (a.output/f"{name}-workload.log").open("w") as log:
+                        subprocess.run(command,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=1200)
+                except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                    errors.append({"backend":name,"size":size,"error":str(exc)})
+                for name_log in (f"{name}-baseline.log",f"{name}-workload.log"):
+                    print((a.output/name_log).read_text(encoding="utf-8",errors="replace"),flush=True)
+                if output.exists():
+                    results.append(json.loads(output.read_text(encoding="utf-8")))
+                continue
             try:
                 subprocess.run(command,check=True,timeout=1200)
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
