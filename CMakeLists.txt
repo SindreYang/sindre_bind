@@ -28,3 +28,8 @@ add_subdirectory(src/optimization)
 if(SINDRE_BUILD_MESHFIX)
   add_subdirectory(src/meshfix)
 endif()
+
+option(SINDRE_BUILD_MMGS "Build MMGS surface remeshing" ON)
+if(SINDRE_BUILD_MMGS)
+  add_subdirectory(src/mmgs)
+endif()
