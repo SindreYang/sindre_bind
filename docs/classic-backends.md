@@ -48,3 +48,13 @@ python -m pip install . -Ccmake.define.SINDRE_BUILD_LKH=ON
 ```
 
 仅当准备好的源码存在时默认启用 LKH，当前普通 checkout 的默认 wheel 不包含 LKH。后续须将固定源码纳入版本管理并验证完整 sdist。LKH 保留原生 C 编译和 GIL，尚不支持并行线程求解。整数矩阵接口为初版，不提供任意 TSPLIB 字符串或隐式浮点缩放。所有新增代码以 CI 实际结果为准。
+
+## DenseCRF / Instant Meshes 原生接入
+
+```bash
+python scripts/classic_backends.py densecrf --workspace native-sources --stage-native
+python scripts/classic_backends.py instant_meshes --workspace native-sources --stage-native
+python -m pip install . --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON"
+```
+
+DenseCRF 仅新增 pybind11 适配器，核心不重写。接口使用 N×C unary energy、N×D features（调用方预先缩放），首版支持 Potts compatibility。为保护原始 lattice 的 short key 和 int offset，暂有保守特征范围检查，后续需按实际坐标计算精确界限。保持 GIL。Instant Meshes 保留原始批处理入口，临时文件仍存在，但使用独立随机目录；不公开文件接口。暂以 C++17 编译旧 TBB 依赖，后续验证 C++20。三个尚未完整 vendoring 的库不宣称已可离线默认构建。本轮代码需 CI 验证。

@@ -60,5 +60,27 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python scripts/classic_backends.py lkh --workspace classic-lkh --stage-lkh
-      - run: python -m pip install ".[test]" -Ccmake.define.SINDRE_BUILD_LKH=ON
+      - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_BUILD_LKH=ON"
       - run: python -m pytest tests/test_lkh.py tests/test_xatlas.py -q
+
+  integrated-classics:
+    name: Native DenseCRF and Instant Meshes / ${{ matrix.os }} / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        python: ['3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SINDRE_REQUIRE_CLASSICS: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python scripts/classic_backends.py densecrf --workspace native-sources --stage-native
+      - run: python scripts/classic_backends.py instant_meshes --workspace native-sources --stage-native
+      - run: python -m pip install ".[test]" --config-settings "cmake.define.SINDRE_BUILD_DENSECRF=ON" --config-settings "cmake.define.SINDRE_BUILD_INSTANT_MESHES=ON"
+      - run: python -m pytest tests/test_densecrf.py tests/test_instant_meshes.py tests/test_xatlas.py -q

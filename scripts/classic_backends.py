@@ -207,6 +207,7 @@ def main():
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--wheel-dir", type=Path)
     parser.add_argument("--stage-lkh", action="store_true", help="Copy patched LKH into the native sindre_bind build tree")
+    parser.add_argument("--stage-native", action="store_true", help="Prepare selected native backend under src/")
     args = parser.parse_args()
     workspace = args.workspace.resolve()
     workspace.mkdir(parents=True, exist_ok=True)
@@ -219,7 +220,7 @@ def main():
         run("git", "checkout", "--detach", commit, cwd=root)
         run("git", "submodule", "update", "--init", "--recursive", cwd=root)
         PATCHES[name](root)
-        if args.stage_lkh and name == "lkh":
+        if (args.stage_lkh or args.stage_native) and name == "lkh":
             vendor = Path(__file__).resolve().parents[1] / "src/lkh/vendor"
             if vendor.exists():
                 raise FileExistsError(f"Use a clean source tree: {vendor}")
@@ -230,6 +231,51 @@ def main():
             replace(p, '    "_elkai",', '    "_lkh",')
             replace(p, "PyInit__elkai(void)", "PyInit__lkh(void)")
             replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
+        if args.stage_native and name in ("densecrf", "instant_meshes"):
+            vendor = Path(__file__).resolve().parents[1] / "src" / name / "vendor"
+            if vendor.exists():
+                raise FileExistsError(f"Use a clean source tree: {vendor}")
+            if name == "densecrf":
+                shutil.copytree(root / "pydensecrf/densecrf", vendor)
+                shutil.copy2(root / "LICENSE", vendor / "LICENSE.binding")
+                p = vendor / "src/densecrf.cpp"
+                replace(p, '#include <cmath>', '#include <cmath>\n#include <memory>')
+                replace(p, 'addPairwiseEnergy( new PairwisePotential( features, function, kernel_type, normalization_type ) );',
+                    'std::unique_ptr<LabelCompatibility> guard(function);\n'
+                    '\tstd::unique_ptr<PairwisePotential> potential(new PairwisePotential(features, guard.get(), kernel_type, normalization_type));\n'
+                    '\tguard.release();\n\taddPairwiseEnergy(potential.release());')
+                replace(p, 'pairwise_.push_back( potential );',
+                    'std::unique_ptr<PairwisePotential> guard(potential);\n\tpairwise_.push_back(guard.get());\n\tguard.release();')
+            else:
+                # Preserve nested upstream dependencies, but exclude Git metadata.
+                shutil.copytree(root, vendor, ignore=shutil.ignore_patterns(".git", ".github"))
+                p = vendor / "src/bindings.cpp"
+                replace(p, "PYBIND11_MODULE(_pyinstantmeshes, m)", "PYBIND11_MODULE(_instant_meshes, m)")
+                replace(p, "#include <fstream>", "#include <fstream>\n#include <filesystem>\n#include <chrono>")
+                replace(p, '    TempFile input_file(generate_temp_filename("pyim_input", ".obj"));\n    TempFile output_file(generate_temp_filename("pyim_output", ".obj"));',
+                    '    struct Workspace {\n'
+                    '        std::filesystem::path path;\n'
+                    '        Workspace() {\n'
+                    '            auto base = std::filesystem::temp_directory_path();\n'
+                    '            std::random_device rng;\n'
+                    '            for (int i=0; i<32; ++i) {\n'
+                    '                auto p = base / ("sindre-im-" + std::to_string(rng()) + "-" + std::to_string(rng()));\n'
+                    '                if (std::filesystem::create_directory(p)) { path = p; return; }\n'
+                    '            }\n'
+                    '            throw std::runtime_error("Cannot create temporary workspace");\n'
+                    '        }\n'
+                    '        ~Workspace() { std::error_code ec; std::filesystem::remove_all(path, ec); }\n'
+                    '    } workspace;\n'
+                    '    TempFile input_file((workspace.path / "input.obj").string());\n'
+                    '    TempFile output_file((workspace.path / "output.obj").string());')
+                p = vendor / "CMakeLists.txt"
+                replace(p, "set(CMAKE_CXX_STANDARD 11)", "set(CMAKE_CXX_STANDARD 17)")
+                replace(p, "-std=gnu++11", "-std=gnu++17")
+                replace(p, "-std=c++11", "-std=c++17")
+                replace(p, "pybind11_add_module(_pyinstantmeshes", "pybind11_add_module(_instant_meshes")
+                replace(p, "target_link_libraries(_pyinstantmeshes", "target_link_libraries(_instant_meshes")
+                replace(p, "set_target_properties(_pyinstantmeshes", "set_target_properties(_instant_meshes")
+                replace(p, "install(TARGETS _pyinstantmeshes DESTINATION pyinstantmeshes)", "install(TARGETS _instant_meshes DESTINATION sindre_bind)\ninstall(FILES LICENSE DESTINATION sindre_bind/licenses/instant_meshes)")
         if args.wheel_dir:
             wheel_dir = args.wheel_dir.resolve()
             wheel_dir.mkdir(parents=True, exist_ok=True)
