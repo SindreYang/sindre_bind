@@ -44,3 +44,9 @@ Previous fixed-head specialized Linux Release, ASan/UBSan and Windows MSVC all p
 - `render_multiview`：生成器，按列向量约定的 (4,4) MVP 矩阵依次光栅化，不缓存所有视图。
 - 反投影原生实现直接遍历像素与三角面三个顶点，不生成 (H*W,3,C) 临时数组。暂为单线程，后续根据实际性能决定是否并行；禁止在调用期间修改输入缓冲区。
 - 新增解析参考、置信度加权、不可见顶点、无效输入及多视图测试。基准覆盖 512²/1024²/2048² 的 16 通道以及 256² 的 256 通道特征。最新实现尚待 CI 验收。
+
+## 第五阶段：高级接口与可选体素平滑
+- e24cc71 专项验收 3/3 通过：https://github.com/SindreYang/sindre_bind/actions/runs/46713284611 。Linux Release/ASan/UBSan 43/43。官方 PyMCubes 0.1.6 对照的面索引一致、坐标误差容限 1e-12 通过；128³ float32/float64 耗时上游 47.12/46.53ms、本库 20.32/19.52ms，256³ 上游 397.48/391.02ms、本库 196.02/208.92ms，同环境加速比 1.87–2.38。
+- ec05f24 新增面属性补全（共享边；非流形边星形邻接）、int64 标签投票、概率归一化、UV 属性烘焙及批量光栅化。Linux Release 测试 51/51，ASan/UBSan 51/51；新提交使旧任务其余步骤取消：https://github.com/SindreYang/sindre_bind/actions/runs/46714344110 。
+- PyMCubes 平滑保留上游二阶差分能量及投影 Jacobi 方法，稀疏矩阵构造向量化，增加常量场、零对角、窄带大小限制。使用可选 SciPy（`pip install sindre_bind[smoothing]`），基础提取无需 SciPy。默认 auto 在不超过 64³ 个体素时选择约束平滑，否则选择高斯平滑；这是本库保守的资源策略，与上游 auto 阈值不同。显式 constrained 不自动回退，默认窄带上限 50 万。新增参考对照和边界测试待 CI。
+- 本项目定位为学习与研究。保留各上游来源、许可与使用限制，不将商业发布作为当前开发目标。
