@@ -73,3 +73,17 @@ jobs:
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
           python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py -q
+
+  region-grid:
+    name: Experimental RegionPushRelabel (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y libboost-thread-dev libboost-system-dev
+      - run: python -m pip install '.[test]' -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON
+      - run: python -c "from sindre_bind.optimization.region_push_relabel import solve"
+      - run: python -m pytest tests/test_region_push_relabel.py -q

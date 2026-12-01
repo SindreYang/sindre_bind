@@ -15,7 +15,6 @@
 | 求解器 | 能力 | 上游 |
 | --- | --- | --- |
 | SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
-| RegionPushRelabel | 大规模规则网格最大流 | https://vision.cs.uwaterloo.ca/code/ |
 | TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
 
 优先评估 SRMP；QPBO 先比较现有 thinqpbo。
@@ -59,3 +58,9 @@ GraphCut 支持 method='qpbo'，仅限二值问题。构建选项 SINDRE_BUILD_Q
 独立按论文第 2.1 节实现 Hamming 信赖域变体（非 MATLAB 源码直接绑定）。
 保留子模项，对超模项局部线性化，使用 QPBO 求解子问题，只接受原始能量下降的候选。
 支持完整二值解和初始标签，不保证非子模问题的全局最优。构建选项 SINDRE_BUILD_LSA_TR。
+
+## RegionPushRelabel（实验性独立构建）
+上游 v1.08 原生规则网格最大流；二维四邻域、三维六邻域、非负整数容量。
+默认构建关闭，需 Boost thread/system；`pip install . -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON`。
+目前单 worker，避免旧代码多线程异常跨线程传播；跨平台和多线程仍待验证。
+独立 solve 接口返回 source=0、sink=1，并核对 cut/flow 一致性。

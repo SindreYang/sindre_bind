@@ -1,0 +1,30 @@
+import itertools
+import numpy as np
+import pytest
+pytest.importorskip('sindre_bind.optimization.region_push_relabel._region_push_relabel')
+from sindre_bind.optimization import region_push_relabel
+
+@pytest.mark.parametrize('shape',[(2,3),(2,2,2)])
+def test_grid_exact(shape):
+    rng=np.random.default_rng(7)
+    source=rng.integers(0,5,size=shape);sink=rng.integers(0,5,size=shape)
+    weights=[rng.integers(0,4,size=tuple(s-(j==a) for j,s in enumerate(shape))) for a in range(len(shape))]
+    rev=[rng.integers(0,4,size=w.shape) for w in weights]
+    def energy(x):
+        result=np.where(x,source,sink).sum()
+        for axis,(f,b) in enumerate(zip(weights,rev)):
+            l=np.take(x,range(shape[axis]-1),axis=axis)
+            r=np.take(x,range(1,shape[axis]),axis=axis)
+            result+=f[(l==0)&(r==1)].sum()+b[(l==1)&(r==0)].sum()
+        return result
+    optimum=min(energy(np.array(x).reshape(shape)) for x in itertools.product(range(2),repeat=source.size))
+    r=region_push_relabel.solve(source,sink,weights,rev)
+    assert r.energy==energy(r.labels)==optimum
+    assert r.labels.shape==shape
+
+def test_multiple_blocks():
+    source=np.zeros((9,11),int);sink=np.ones_like(source)*3
+    weights=[np.ones((8,11),int),np.ones((9,10),int)]
+    r=region_push_relabel.solve(source,sink,weights)
+    assert r.energy==0
+    assert np.all(r.labels==1)
