@@ -1,3 +1,4 @@
+// Modified by sindre_bind on 2026-12-01: fix Potts minimum accumulation.
 /******************************************************************
 typeGeneral.h
 
@@ -489,8 +490,6 @@ inline TypeGeneral::REAL TypeGeneral::Edge::UpdateMessage(GlobalSize Kglobal, Lo
 		for (k=1; k<Ksource.m_K; k++)
 		{
 			m_message->m_data[k] = gamma*source->m_data[k] - m_message->m_data[k];
-			kMin = 0;
-			vMin = buf->m_data[0];
 			if (vMin > m_message->m_data[k])
 			{
 				kMin = k;
