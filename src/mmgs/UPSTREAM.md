@@ -28,3 +28,9 @@ performance advantage over MeshLib, or full repair capability is claimed.
 
 ## Allocation failure safety
 Real arch refinement at 512 MB exposed a segmentation fault following an adjacency table allocation failure. The local failure_paths.cmake patch propagates adaptation allocation failures immediately and avoids trying to pack or repair a partially modified native mesh. The public API discards non-success results. This is a targeted mitigation requiring regression on the original arch and ASan/UBSan; it is not a guarantee that every upstream OOM path is safe. Low-memory synthetic refinement and recovery tests cover 64/96 MB budgets. Self-intersection is a separate geometric property and is not silently repaired.
+
+Triangle/adjacency growth is now budgeted jointly before either resize.
+The original growth could consume all remaining memory for triangles and
+then fail the dependent adjacency allocation, even when smaller growth
+would fit. This changes allocation sizing only, not geometric algorithms.
+The actual full-arch success rate must be confirmed by real-model CI.

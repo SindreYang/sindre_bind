@@ -172,7 +172,7 @@ print("MMGS_STRESS "+json.dumps(report),flush=True)
 
 
 @pytest.mark.parametrize("budget",[64,96])
-def test_low_memory_refinement_subprocess(budget):
+def test_low_memory_refinement_subprocess(budget,capsys):
     import subprocess,sys
     code=r"""
 import sys
@@ -198,3 +198,5 @@ print("MMGS_LOW_MEMORY_OK",flush=True)
                      capture_output=True,text=True,errors="replace",timeout=120)
     assert r.returncode==0,(r.stdout+r.stderr)[-12000:]
     assert "MMGS_LOW_MEMORY_OK" in r.stdout
+    with capsys.disabled():
+        print(f"MMGS_LOW_MEMORY budget={budget} outcome={'controlled_error' if 'CONTROLLED_FAILURE' in r.stdout else 'success'}",flush=True)
