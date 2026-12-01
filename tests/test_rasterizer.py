@@ -51,3 +51,41 @@ def test_invalid():
     with pytest.raises(ValueError): r.rasterize(V,F,100,100,max_pixels=5)
     v=V.copy(); v[0,0]=np.nan
     with pytest.raises(ValueError): r.rasterize(v,F,20,20)
+
+def test_reference_random_triangle():
+    rng=np.random.default_rng(4)
+    for _ in range(20):
+        v=np.column_stack((rng.uniform(-1,1,(3,2)),np.zeros(3),np.ones(3)))
+        m=np.vstack((v[:,:2].T,np.ones(3)))
+        if abs(np.linalg.det(m))<1e-5: continue
+        r0=r.rasterize(v,F,17,13)
+        for y in range(13):
+            for x in range(17):
+                ref=np.linalg.solve(m,[x/8-1,y/6-1,1])
+                if ref.min()>1e-8:
+                    assert r0.face_id[y,x]==0
+                    np.testing.assert_allclose(r0.barycentric[y,x],ref,atol=1e-6)
+                elif ref.min()<-1e-8:
+                    assert r0.face_id[y,x]==-1
+
+def test_labels_and_texture():
+    result=r.rasterize(V,F,5,5)
+    labels=r.render_labels(result,F,[10,20,30])
+    assert labels[0,0]==10 and labels[4,4]==-1
+    uv=np.array([[0,0],[1,0],[0,1]],np.float32)
+    tex=np.arange(12,dtype=np.float32).reshape(2,2,3)
+    image=r.render_texture(result,F,uv,tex)
+    np.testing.assert_allclose(image[0,0],tex[1,0])
+    np.testing.assert_allclose(image[0,4],tex[1,1])
+
+def test_native_malformed_subprocess():
+    import subprocess,sys
+    subprocess.run([sys.executable,"-c", """
+import numpy as np
+from sindre_bind import _rasterizer as r
+v=np.zeros((3,4)); v[:,3]=1
+for f in (np.array([[0,1,3]],np.int64),np.array([[0,-1,2]],np.int64),np.array([0,1,2],np.int64)):
+    try: r.rasterize(v,f,16,16,1,256)
+    except ValueError: pass
+    else: raise AssertionError("invalid faces accepted")
+"""],check=True,timeout=30)
