@@ -1,3 +1,4 @@
+// 历史 MeshFix 文件读写示例，不属于正式原生绑定。
 //
 // Created by sindre on 2023/1/28.
 //
@@ -10,6 +11,16 @@
 #include <time.h>
 using namespace T_MESH;
 
+// 遍历两组边界点，寻找平方距离最小的点对。
+//
+// Args:
+//     bl1: 第一组边界点。
+//     bl2: 第二组边界点。
+//     closest_on_bl1: 输出第一组最近点。
+//     closest_on_bl2: 输出第二组最近点。
+//
+// Returns:
+//     最小平方距离。
 double closestPair(List *bl1, List *bl2, Vertex **closest_on_bl1, Vertex **closest_on_bl2)
 {
     Node *n, *m;
@@ -28,6 +39,13 @@ double closestPair(List *bl1, List *bl2, Vertex **closest_on_bl1, Vertex **close
     return mindist;
 }
 
+// 寻找并连接不同组件的最近边界。
+//
+// Args:
+//     tin: 待修改网格。
+//
+// Returns:
+//     存在待连接点对时为 true。
 bool joinClosestComponents(Basic_TMesh *tin)
 {
     Vertex *v, *w, *gv, *gw;
@@ -107,6 +125,19 @@ bool joinClosestComponents(Basic_TMesh *tin)
 }
 
 
+// 替换输入路径扩展名并写入输出缓冲区。
+//
+// Args:
+//     iname: 输入路径。
+//     subext: 文件名后缀。
+//     oname: 调用方提供的输出缓冲区。
+//     newextension: 新扩展名。
+//
+// Returns:
+//     输出缓冲区指针。
+//
+// Notes:
+//     历史示例，调用方须保证缓冲区容量。
 char *createFilename(const char *iname, const char *subext, char *oname, const char *newextension)
 {
     static char tname[2048];
@@ -116,6 +147,12 @@ char *createFilename(const char *iname, const char *subext, char *oname, const c
     return oname;
 }
 
+// 按历史示例流程加载、修复并保存网格。
+//
+// Args:
+//     infilename: 输入文件路径。
+//     outfilename: 输出文件路径。
+//     extension: 输入格式。
 void mesh_fix(const char  *infilename, const char  *outfilename, const std::string& extension){
     TMesh::init();
     Basic_TMesh tin;
@@ -159,6 +196,15 @@ void mesh_fix(const char  *infilename, const char  *outfilename, const std::stri
 
 
 
+// 包装历史文件修复示例。
+//
+// Args:
+//     infilename: 输入文件路径。
+//     outfilename: 输出文件路径。
+//     extension: 输入格式，默认 stl。
+//
+// Returns:
+//     成功时为 ok，捕获异常时返回输入路径。
 std::string test(const std::string& infilename ,const std::string& outfilename, const std::string& extension="stl" ){
     system("mode con cp select=65001");
     printf("start \n");
@@ -179,6 +225,14 @@ namespace py = pybind11;
 
 PYBIND11_MODULE(PyMeshFix, m)
 {
-    m.doc() = "PyCallCpp C++ MehsFix";
-    m.def("mesh_fix", &test);
+    m.doc() = "历史 MeshFix 文件修复示例。";
+    m.def("mesh_fix", &test, R"doc(包装历史文件修复示例。
+
+Args:
+    infilename: 输入文件路径。
+    outfilename: 输出文件路径。
+    extension: 输入格式，默认 stl。
+
+Returns:
+    成功时为 ok，捕获异常时返回输入路径。)doc");
 }

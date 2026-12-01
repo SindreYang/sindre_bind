@@ -1,5 +1,5 @@
-// Surface-only adaptation of mmgpy's in-memory MMGS binding.
-// All remeshing is performed by official MMG.
+// MMGS 曲面重网格化绑定，源于 mmgpy 的内存接口适配。
+// 重网格化由官方 MMG 实现。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <mmg/mmgs/libmmgs.h>
@@ -15,28 +15,70 @@ using Real=py::array_t<double,py::array::c_style>;
 using Ids=py::array_t<std::int64_t,py::array::c_style>;
 using Index=MMG5_int;
 
+// 将原生失败状态转换为异常。
+//
+// Args:
+//     ok: 原生操作是否成功。
+//     msg: 错误信息。
+//
+// Raises:
+//     std::runtime_error: 原生操作失败时。
 static void check(bool ok,const char* msg) {
     if(!ok) throw std::runtime_error(msg);
 }
+// 独占管理 MMGS 网格和度量场资源。
+//
+// Notes:
+//     禁止复制，析构时统一释放。
 struct MeshOwner {
     MMG5_pMesh mesh=nullptr;
     MMG5_pSol met=nullptr;
+    // 构造尚未初始化的资源所有者。
     MeshOwner()=default;
+    // 禁止复制资源所有者。
     MeshOwner(const MeshOwner&)=delete;
+    // 禁止复制赋值，防止重复释放。
     MeshOwner& operator=(const MeshOwner&)=delete;
+    // 释放已创建的 MMGS 网格和度量场。
     ~MeshOwner() {
         if(mesh||met) MMGS_Free_all(MMG5_ARG_start,MMG5_ARG_ppMesh,&mesh,
                                   MMG5_ARG_ppMet,&met,MMG5_ARG_end);
     }
+    // 初始化网格和度量场。
+    //
+    // Raises:
+    //     std::runtime_error: 原生操作失败时。
     void init() {
         check(MMGS_Init_mesh(MMG5_ARG_start,MMG5_ARG_ppMesh,&mesh,
               MMG5_ARG_ppMet,&met,MMG5_ARG_end)&&mesh&&met,"MMGS initialization failed");
     }
 };
+// 验证零基顶点索引并转换成 MMGS 一基索引。
+//
+// Args:
+//     i: 零基索引。
+//     n: 顶点数。
+//
+// Returns:
+//     MMGS 一基索引。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static Index index(std::int64_t i,py::ssize_t n) {
     if(i<0||i>=n) throw py::value_error("Index outside vertex range");
     return static_cast<Index>(i+1);
 }
+// 验证标量尺寸或正定张量度量。
+//
+// Args:
+//     a: 空数组、(N,) 标量或 (N, 6) 张量。
+//     n: 顶点数。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
+//
+// Notes:
+//     使用缩放后的 Cholesky 条件检查正定性。
 static void validate_metric(const Real& a,py::ssize_t n) {
     if(a.ndim()==1&&a.size()==0) return;
     if(a.ndim()==1&&a.shape(0)==n) {
@@ -63,6 +105,26 @@ static void validate_metric(const Real& a,py::ssize_t n) {
             throw py::value_error("Metric must be positive definite");
     }
 }
+// 调用 MMGS 执行保特征三角曲面重网格化。
+//
+// Args:
+//     vertices: 连续 (N, 3) float64 顶点。
+//     faces: 连续 (M, 3) int64 零基面。
+//     fixed: 必保顶点索引。
+//     features: 锐边索引对。
+//     required: 必保边索引对。
+//     metric: 空数组、标量尺寸或正定张量。
+//     options: 原生 MMGS 参数字典。
+//
+// Returns:
+//     独立顶点和零基面数组。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
+//     std::runtime_error: 原生操作失败时。
+//
+// Notes:
+//     原生调用保留 GIL，不承担自相交修复。
 static py::tuple remesh(const Real& vertices,const Ids& faces,const Ids& fixed,
         const Ids& features,const Ids& required,const Real& metric,const py::dict& options) {
     static_assert(sizeof(Index)==4);
@@ -81,6 +143,7 @@ static py::tuple remesh(const Real& vertices,const Ids& faces,const Ids& fixed,
             throw py::value_error("Repeated triangle vertex index");
     if(fixed.ndim()!=1||fixed.size()>n) throw py::value_error("Invalid fixed vertices");
     for(py::ssize_t i=0;i<fixed.size();++i) (void)index(fixed.data()[i],n);
+    // 记录约束边的锐边、必保边与存在状态。
     struct Flag {bool ridge=false,required=false,found=false;};
     std::map<std::pair<Index,Index>,Flag> marked;
     auto add_edges=[&](const Ids& a,bool req) {
@@ -164,8 +227,27 @@ static py::tuple remesh(const Real& vertices,const Ids& faces,const Ids& fixed,
     return py::make_tuple(outv,outf);
 }
 PYBIND11_MODULE(_mmgs,m) {
-    m.doc()="MMGS 5.8.0 surface mesh adaptation";
+    m.doc()="MMGS 5.8.0 三角曲面重网格化。";
     m.def("remesh",&remesh,py::arg("vertices").noconvert(),py::arg("faces").noconvert(),
           py::arg("fixed").noconvert(),py::arg("features").noconvert(),
-          py::arg("required").noconvert(),py::arg("metric").noconvert(),py::arg("options"));
+          py::arg("required").noconvert(),py::arg("metric").noconvert(),py::arg("options"), R"doc(调用 MMGS 执行保特征三角曲面重网格化。
+
+Args:
+    vertices: 连续 (N, 3) float64 顶点。
+    faces: 连续 (M, 3) int64 零基面。
+    fixed: 必保顶点索引。
+    features: 锐边索引对。
+    required: 必保边索引对。
+    metric: 空数组、标量尺寸或正定张量。
+    options: 原生 MMGS 参数字典。
+
+Returns:
+    独立顶点和零基面数组。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。
+    RuntimeError: 原生操作失败时。
+
+Notes:
+    原生调用保留 GIL，不承担自相交修复。)doc");
 }

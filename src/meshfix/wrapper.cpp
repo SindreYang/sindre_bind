@@ -1,3 +1,4 @@
+// MeshFix 原生网格修复绑定，负责拓扑构建、资源管理及 Python 导出。
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <cmath>
@@ -18,16 +19,38 @@ using namespace T_MESH;
 using Vertices = py::array_t<double, py::array::c_style | py::array::forcecast>;
 using Faces = py::array_t<long long, py::array::c_style | py::array::forcecast>;
 // Retain the GIL: the underlying TMesh kernel has process-global state.
+// 初始化一次 TMesh 全局内核。
+//
+// Notes:
+//     调用时保留 GIL。
 static void init_tmesh() {
     static const bool initialized = [] { TMesh::init(); return true; }();
     (void)initialized;
 }
+// 按网格顶点链表顺序收集指针。
+//
+// Args:
+//     mesh: 原生网格。
+//
+// Returns:
+//     借用的顶点指针数组。
 static std::vector<Vertex*> vertices_of(Basic_TMesh& mesh) {
     std::vector<Vertex*> result;
     Node* n; Vertex* v;
     FOREACHVVVERTEX((&mesh.V), v, n) result.push_back(v);
     return result;
 }
+// 校验顶点和三角面数组并转换索引。
+//
+// Args:
+//     vertices: (N, 3) 双精度顶点。
+//     raw_faces: (M, 3) 整数面索引。
+//
+// Returns:
+//     连续 int64 面数组。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static Faces validate_arrays(Vertices vertices, py::array raw_faces) {
     if (vertices.ndim() != 2 || raw_faces.ndim() != 2)
         throw py::value_error("Vertices and faces must be two-dimensional arrays");
@@ -52,6 +75,21 @@ static Faces validate_arrays(Vertices vertices, py::array raw_faces) {
     }
     return faces;
 }
+// 从数组构造 TMesh 并建立可表示的流形连接。
+//
+// Args:
+//     vertices: 顶点坐标。
+//     raw_faces: 三角面索引。
+//
+// Returns:
+//     独占原生网格所有权的智能指针。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
+//     std::runtime_error: 原生操作失败时。
+//
+// Notes:
+//     可能切开非流形边、复制顶点并调整朝向。
 static std::unique_ptr<Basic_TMesh> from_arrays(Vertices vertices, py::array raw_faces) {
     auto faces = validate_arrays(vertices, raw_faces);
     init_tmesh();
@@ -103,6 +141,16 @@ static std::unique_ptr<Basic_TMesh> from_arrays(Vertices vertices, py::array raw
     if (const char* error = mesh->checkConnectivity()) throw std::runtime_error(error);
     return mesh;
 }
+// 导出原生网格的独立 NumPy 数组。
+//
+// Args:
+//     mesh: 原生网格。
+//
+// Returns:
+//     双精度顶点及 int32 零基面数组。
+//
+// Raises:
+//     std::runtime_error: 原生操作失败时。
 static py::tuple to_arrays(Basic_TMesh& mesh) {
     auto ptrs = vertices_of(mesh);
     py::array_t<double> vertices({static_cast<py::ssize_t>(ptrs.size()), py::ssize_t(3)});
@@ -121,6 +169,14 @@ static py::tuple to_arrays(Basic_TMesh& mesh) {
     }
     return py::make_tuple(vertices, faces);
 }
+// 使用并查集计算各顶点所属连通组件。
+//
+// Args:
+//     mesh: 原生网格。
+//     ptrs: 按顺序排列的顶点指针。
+//
+// Returns:
+//     与 ptrs 对应的组件根索引。
 static std::vector<size_t> component_ids(Basic_TMesh& mesh, const std::vector<Vertex*>& ptrs) {
     std::unordered_map<Vertex*, size_t> indices;
     indices.reserve(ptrs.size());
@@ -137,6 +193,7 @@ static std::vector<size_t> component_ids(Basic_TMesh& mesh, const std::vector<Ve
     return roots;
 }
 // Exact component-aware KD-tree. Homogeneous subtrees are skipped entirely.
+// 保存边界点、所属组件、坐标及子树同质性。
 struct BoundaryPoint {
     Vertex* vertex;
     size_t component;
@@ -145,6 +202,16 @@ struct BoundaryPoint {
 };
 constexpr size_t mixed = std::numeric_limits<size_t>::max();
 
+// 原地构建组件感知 KD 树。
+//
+// Args:
+//     points: 边界点数组。
+//     lo: 子区间起点。
+//     hi: 子区间末端，不含。
+//     depth: 树深度。
+//
+// Returns:
+//     同质子树的组件编号，否则 mixed。
 static size_t build_tree(std::vector<BoundaryPoint>& points, size_t lo, size_t hi, int depth) {
     if (lo == hi) return mixed;
     const size_t mid = lo + (hi - lo) / 2;
@@ -159,12 +226,22 @@ static size_t build_tree(std::vector<BoundaryPoint>& points, size_t lo, size_t h
     return p.homogeneous;
 }
 
+// 保存不同组件间最近的边界点对及距离。
 struct ClosestPair {
     Vertex* a = nullptr;
     Vertex* b = nullptr;
     double distance;
 };
 
+// 搜索不同组件的最近边界点，跳过同质子树。
+//
+// Args:
+//     points: KD 树点数组。
+//     lo: 子树起点。
+//     hi: 子树末端，不含。
+//     depth: 深度。
+//     query: 查询点。
+//     best: 原地更新的最佳点对。
 static void search_tree(const std::vector<BoundaryPoint>& points, size_t lo, size_t hi, int depth,
                         const BoundaryPoint& query, ClosestPair& best) {
     if (lo == hi) return;
@@ -187,6 +264,14 @@ static void search_tree(const std::vector<BoundaryPoint>& points, size_t lo, siz
     }
 }
 
+// 查找距离阈值内跨组件最近边界点对。
+//
+// Args:
+//     mesh: 原生网格。
+//     threshold: 最大欧氏距离。
+//
+// Returns:
+//     最近点对，找不到时指针为空。
 static ClosestPair closest(Basic_TMesh& mesh, double threshold) {
     ClosestPair best{nullptr, nullptr, threshold};
     if (mesh.T.numels() == 0 || mesh.shells() < 2) return best;
@@ -206,11 +291,29 @@ static ClosestPair closest(Basic_TMesh& mesh, double threshold) {
     return best;
 }
 
+// 检查连接距离阈值。
+//
+// Args:
+//     threshold: 有限非负距离。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static void validate_threshold(double threshold) {
     if (!std::isfinite(threshold) || threshold < 0)
         throw py::value_error("Join distance must be finite and nonnegative");
 }
 
+// 循环连接距离阈值内的不同组件。
+//
+// Args:
+//     mesh: 原地修改的原生网格。
+//     threshold: 最大连接距离。
+//
+// Returns:
+//     成功连接次数。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static int join_components(Basic_TMesh& mesh, double threshold) {
     validate_threshold(threshold);
     if (!mesh.T.numels()) return 0;
@@ -228,6 +331,17 @@ static int join_components(Basic_TMesh& mesh, double threshold) {
     return joined;
 }
 
+// 填补满足边界边数限制的孔洞。
+//
+// Args:
+//     mesh: 原地修改的网格。
+//     max_edges: 非负边数上限，0 表示不限制。
+//
+// Returns:
+//     三角面数量增加时为 true。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static bool fill(Basic_TMesh& mesh, int max_edges) {
     if (max_edges < 0) throw py::value_error("max_edges must be nonnegative");
     if (!mesh.T.numels() || !mesh.boundaries()) return false;
@@ -239,16 +353,39 @@ static bool fill(Basic_TMesh& mesh, int max_edges) {
     return mesh.T.numels() > before; // The native return counts attempted holes.
 }
 
+// 校验并复制输入数组，不建立原生拓扑。
+//
+// Args:
+//     vertices: 顶点坐标。
+//     raw_faces: 三角面索引。
+//
+// Returns:
+//     独立顶点和 int32 面数组。
+//
+// Raises:
+//     py::value_error: 输入形状、索引或参数无效时。
 static py::tuple copy_arrays(Vertices vertices, py::array raw_faces) {
     auto faces = validate_arrays(vertices, raw_faces);
     return py::make_tuple(vertices.attr("copy")(), faces.attr("astype")("int32"));
 }
 
 // One owner per mesh. No global IDs, manual release or duplicate file APIs.
+// 管理单个网格及其原生修复资源。
+//
+// Notes:
+//     构造时复制输入，首次算法操作才建立 TMesh；不暴露文件读写接口。
 class MeshFix {
     py::tuple input_;
     std::unique_ptr<Basic_TMesh> mesh_;
 
+    // 惰性构造并返回原生网格。
+    //
+    // Returns:
+    //     由本对象拥有的网格引用。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
+    //     std::runtime_error: 原生操作失败时。
     Basic_TMesh& native() {
         if (!mesh_) {
             mesh_ = from_arrays(input_[0].cast<Vertices>(), input_[1].cast<py::array>());
@@ -258,18 +395,53 @@ class MeshFix {
     }
 
 public:
+    // 复制并校验输入网格。
+    //
+    // Args:
+    //     vertices: 非空 (N, 3) 有限顶点坐标。
+    //     faces: 非空 (M, 3) 零基整数三角面。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
     MeshFix(Vertices vertices, py::array faces) : input_(copy_arrays(vertices, faces)) {}
 
+    // 导出当前网格的独立数组。
+    //
+    // Returns:
+    //     顶点和三角面数组。
+    //
+    // Raises:
+    //     std::runtime_error: 原生操作失败时。
     py::tuple arrays() {
         if (mesh_) return to_arrays(*mesh_);
         return py::make_tuple(input_[0].attr("copy")(), input_[1].attr("copy")());
     }
 
+    // 填补满足边界边数限制的孔洞。
+    //
+    // Args:
+    //     max_edges: 非负边数上限，0 不限制。
+    //
+    // Returns:
+    //     新增三角面时为 true；不保证全部孔洞已填补。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
     bool fill_holes(int max_edges) {
         if (max_edges < 0) throw py::value_error("max_edges must be nonnegative");
         return fill(native(), max_edges);
     }
 
+    // 删除小连通组件。
+    //
+    // Args:
+    //     min_area: 非负有限面积阈值；None 只保留面数最大的组件。
+    //
+    // Returns:
+    //     删除的组件数量。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
     int remove_small_components(py::object min_area) {
         if (!min_area.is_none()) {
             const double area = min_area.cast<double>();
@@ -283,16 +455,45 @@ public:
         return mesh.T.numels() ? mesh.removeSmallestComponents() : 0;
     }
 
+    // 连接阈值内的不同组件边界。
+    //
+    // Args:
+    //     max_distance: 非负有限距离阈值。
+    //
+    // Returns:
+    //     成功连接次数。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
     int join(double max_distance) {
         validate_threshold(max_distance);
         return join_components(native(), max_distance);
     }
 
+    // 执行原生退化面和自相交清理。
+    //
+    // Returns:
+    //     原生清理成功时为 true。
     bool clean() {
         auto& mesh = native();
         return !mesh.T.numels() || mesh.meshclean();
     }
 
+    // 按选项依次执行连接、删除组件、补洞和清理。
+    //
+    // Args:
+    //     remove: 是否删除小组件。
+    //     holes: 是否补洞。
+    //     cleanup: 是否清理退化面和自相交。
+    //     connect: 是否连接组件。
+    //     threshold: 最大连接距离。
+    //
+    // Raises:
+    //     py::value_error: 输入形状、索引或参数无效时。
+    //     std::runtime_error: 原生操作失败时。
+    //
+    // Notes:
+    //     所选操作全部关闭时不构造原生网格。
     void repair(bool remove, bool holes, bool cleanup, bool connect, double threshold) {
         validate_threshold(threshold);
         if (!remove && !holes && !cleanup && !connect) return;
@@ -305,22 +506,83 @@ public:
 };
 
 PYBIND11_MODULE(meshfix, m) {
+    m.doc()="MeshFix 原生网格修复模块。";
     py::register_local_exception_translator([](std::exception_ptr p) {
         try { if (p) std::rethrow_exception(p); }
         catch (const char* message) { PyErr_SetString(PyExc_RuntimeError, message); }
     });
-    py::class_<MeshFix>(m, "MeshFix")
-        .def(py::init<Vertices, py::array>(), py::arg("vertices"), py::arg("faces"))
-        .def("to_numpy", &MeshFix::arrays, "Return independent vertex and face arrays.")
+    py::class_<MeshFix>(m, "MeshFix", R"doc(管理单个网格及其原生修复资源。
+
+Notes:
+    构造时复制输入，首次算法操作才建立 TMesh；不暴露文件读写接口。)doc")
+        .def(py::init<Vertices, py::array>(), py::arg("vertices"), py::arg("faces"), R"doc(复制并校验输入网格。
+
+Args:
+    vertices: 非空 (N, 3) 有限顶点坐标。
+    faces: 非空 (M, 3) 零基整数三角面。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。)doc")
+        .def("to_numpy", &MeshFix::arrays, R"doc(导出当前网格的独立数组。
+
+Returns:
+    顶点和三角面数组。
+
+Raises:
+    RuntimeError: 原生操作失败时。)doc")
         .def("fill_holes", &MeshFix::fill_holes, py::arg("max_edges")=0,
-             "Fill holes with at most max_edges boundary edges (0: all). Return whether faces were added.")
+             R"doc(填补满足边界边数限制的孔洞。
+
+Args:
+    max_edges: 非负边数上限，0 不限制。
+
+Returns:
+    新增三角面时为 true；不保证全部孔洞已填补。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。)doc")
         .def("remove_small_components", &MeshFix::remove_small_components, py::arg("min_area")=py::none(),
-             "Remove components below min_area; None keeps only the largest by face count.")
+             R"doc(删除小连通组件。
+
+Args:
+    min_area: 非负有限面积阈值；None 只保留面数最大的组件。
+
+Returns:
+    删除的组件数量。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。)doc")
         .def("join_components", &MeshFix::join, py::arg("max_distance")=0.5,
-             "Join different components within max_distance. Return number of successful joins.")
-        .def("clean", &MeshFix::clean, "Run MeshFix degeneracy/intersection cleanup. Return native success.")
+             R"doc(连接阈值内的不同组件边界。
+
+Args:
+    max_distance: 非负有限距离阈值。
+
+Returns:
+    成功连接次数。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。)doc")
+        .def("clean", &MeshFix::clean, R"doc(执行原生退化面和自相交清理。
+
+Returns:
+    原生清理成功时为 true。)doc")
         .def("repair", &MeshFix::repair, py::kw_only(), py::arg("remove_small")=true,
              py::arg("fill_holes")=true, py::arg("clean")=true, py::arg("join_components")=false,
              py::arg("join_distance_threshold")=0.5,
-             "Explicit comprehensive repair. Raises if requested geometric cleanup fails.");
+             R"doc(按选项依次执行连接、删除组件、补洞和清理。
+
+Args:
+    remove_small: 是否删除小组件。
+    fill_holes: 是否补洞。
+    clean: 是否清理。
+    join_components: 是否连接组件。
+    join_distance_threshold: 最大连接距离。
+
+Raises:
+    ValueError: 输入形状、索引或参数无效时。
+    RuntimeError: 原生操作失败时。
+
+Notes:
+    所选操作全部关闭时不构造原生网格。)doc");
 }
