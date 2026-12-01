@@ -4,6 +4,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <algorithm>
+#include <array>
+#include <tuple>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -77,6 +79,60 @@ static Graph build_graph(const F32& positions, const I64& faces) {
     return g;
 }
 
+// 面邻接以共享无向边为准，非流形边使用线性大小的星形连接，
+// 避免高阶非流形边产生二次方数量的邻接关系。
+static Graph build_face_graph(const F32& positions,const I64& faces) {
+    matrix(positions,3,"positions"); matrix(faces,3,"faces");
+    aligned(positions.data()); aligned(faces.data());
+    const size_t n=static_cast<size_t>(positions.shape(0)), m=static_cast<size_t>(faces.shape(0));
+    if(m>std::numeric_limits<Id>::max()) throw std::overflow_error("too many faces");
+    for(py::ssize_t i=0;i<positions.size();++i)
+        if(!std::isfinite(positions.data()[i])) throw py::value_error("positions must be finite");
+    struct Incident { int64_t a,b; Id face; };
+    std::vector<Incident> incident;
+    if(m>incident.max_size()/3) throw std::overflow_error("edge count overflow");
+    incident.reserve(m*3);
+    std::vector<std::array<double,3>> centers(m);
+    for(size_t i=0;i<m;++i) {
+        const auto* ids=faces.data()+i*3;
+        for(size_t k=0;k<3;++k) {
+            if(ids[k]<0 || static_cast<uint64_t>(ids[k])>=n)
+                throw py::value_error("face index out of range");
+            for(size_t c=0;c<3;++c) centers[i][c]+=double(positions.data()[static_cast<size_t>(ids[k])*3+c])/3.0;
+            const auto a=ids[k], b=ids[(k+1)%3];
+            if(a!=b) incident.push_back({std::min(a,b),std::max(a,b),static_cast<Id>(i)});
+        }
+    }
+    std::sort(incident.begin(),incident.end(),[](const auto& a,const auto& b){
+        return std::tie(a.a,a.b,a.face)<std::tie(b.a,b.b,b.face);
+    });
+    std::vector<std::pair<Id,Id>> pairs;
+    for(size_t i=0;i<incident.size();) {
+        size_t j=i+1;
+        while(j<incident.size() && incident[j].a==incident[i].a && incident[j].b==incident[i].b) {
+            if(incident[j].face!=incident[i].face) {
+                pairs.emplace_back(incident[i].face,incident[j].face);
+                pairs.emplace_back(incident[j].face,incident[i].face);
+            }
+            ++j;
+        }
+        i=j;
+    }
+    std::sort(pairs.begin(),pairs.end());
+    pairs.erase(std::unique(pairs.begin(),pairs.end()),pairs.end());
+    Graph g; g.offsets.assign(m+1,0); g.edges.reserve(pairs.size());
+    for(auto [a,b]:pairs) {
+        double d2=0;
+        for(size_t c=0;c<3;++c) {
+            const double d=centers[a][c]-centers[b][c]; d2+=d*d;
+        }
+        ++g.offsets[static_cast<size_t>(a)+1];
+        g.edges.push_back({b,1.0/std::max(d2,1e-8)});
+    }
+    for(size_t i=1;i<g.offsets.size();++i) g.offsets[i]+=g.offsets[i-1];
+    return g;
+}
+
 // Mask: 0 unresolved, 1 original sample, 2 propagated sample.
 // Every vertex is enqueued at most once; disconnected unseeded components stay unresolved.
 static void forward(const Graph& g, float* values, uint8_t* mask, size_t n, size_t channels) {
@@ -135,18 +191,19 @@ static void smooth(const Graph& g, float* values, const uint8_t* mask, size_t n,
     }
 }
 static py::tuple inpaint(const F32& positions, const I64& faces, const F32& attributes,
-                         const U8& known, unsigned smooth_iterations) {
-    matrix(positions,3,"positions");
-    if(attributes.ndim()!=2 || attributes.shape(0)!=positions.shape(0) || attributes.shape(1)<=0)
+                         const U8& known, unsigned smooth_iterations, bool face_domain=false) {
+    matrix(positions,3,"positions"); matrix(faces,3,"faces");
+    const auto rows=face_domain?faces.shape(0):positions.shape(0);
+    if(attributes.ndim()!=2 || attributes.shape(0)!=rows || attributes.shape(1)<=0)
         throw py::value_error("attributes must be (N,C) with C > 0");
-    if(known.ndim()!=1 || known.shape(0)!=positions.shape(0))
+    if(known.ndim()!=1 || known.shape(0)!=rows)
         throw py::value_error("known must be (N,)");
     if(smooth_iterations>1000) throw py::value_error("smooth_iterations exceeds 1000");
-    auto n=static_cast<size_t>(positions.shape(0)), c=static_cast<size_t>(attributes.shape(1));
+    auto n=static_cast<size_t>(rows), c=static_cast<size_t>(attributes.shape(1));
     aligned(attributes.data()); aligned(known.data());
-    Graph g=build_graph(positions,faces);
-    py::array_t<float> out({positions.shape(0),attributes.shape(1)});
-    py::array_t<uint8_t> mask(positions.shape(0));
+    Graph g=face_domain?build_face_graph(positions,faces):build_graph(positions,faces);
+    py::array_t<float> out({rows,attributes.shape(1)});
+    py::array_t<uint8_t> mask(rows);
     auto* v=out.mutable_data();
     auto* m=mask.mutable_data();
     for(size_t i=0;i<n;++i) {
@@ -239,9 +296,63 @@ static py::tuple from_texture(const F32& texture, const U8& known, const F32& po
     }
     return py::make_tuple(tex,texmask);
 }
+// 离散标签只参与加权投票，不转换为浮点数或构造稠密 one-hot 数组。
+static py::tuple inpaint_labels(const F32& positions,const I64& faces,const I64& labels,
+                               const U8& known,int64_t unknown,bool face_domain) {
+    matrix(positions,3,"positions"); matrix(faces,3,"faces");
+    const auto rows=face_domain?faces.shape(0):positions.shape(0);
+    if(labels.ndim()!=1||known.ndim()!=1||labels.shape(0)!=rows||known.shape(0)!=rows)
+        throw py::value_error("labels and known must match domain size");
+    aligned(labels.data()); aligned(known.data());
+    const Graph g=face_domain?build_face_graph(positions,faces):build_graph(positions,faces);
+    const size_t n=static_cast<size_t>(rows);
+    py::array_t<int64_t> out(rows); py::array_t<uint8_t> mask(rows);
+    auto* values=out.mutable_data(); auto* flags=mask.mutable_data();
+    std::vector<int64_t> layer(n,-1);
+    std::vector<Id> active,pending;
+    for(size_t i=0;i<n;++i) {
+        flags[i]=known.data()[i]?1:0;
+        values[i]=flags[i]?labels.data()[i]:unknown;
+        if(flags[i]) { layer[i]=0; active.push_back(static_cast<Id>(i)); }
+    }
+    {
+        py::gil_scoped_release release;
+        std::vector<std::pair<int64_t,double>> votes;
+        int64_t depth=0;
+        while(!active.empty()) {
+            pending.clear();
+            for(Id a:active) for(size_t e=g.offsets[a];e<g.offsets[static_cast<size_t>(a)+1];++e) {
+                const Id b=g.edges[e].v;
+                if(layer[b]<0) { layer[b]=depth+1; pending.push_back(b); }
+            }
+            for(Id b:pending) {
+                votes.clear();
+                for(size_t e=g.offsets[b];e<g.offsets[static_cast<size_t>(b)+1];++e) {
+                    const auto [a,w]=g.edges[e];
+                    if(layer[a]==depth) votes.emplace_back(values[a],w);
+                }
+                if(votes.empty()) throw std::runtime_error("no preceding layer");
+                std::sort(votes.begin(),votes.end());
+                double best=-1; int64_t selected=unknown;
+                for(size_t i=0;i<votes.size();) {
+                    size_t j=i; double total=0;
+                    while(j<votes.size() && votes[j].first==votes[i].first) total+=votes[j++].second;
+                    if(total>best) { best=total; selected=votes[i].first; }
+                    i=j;
+                }
+                values[b]=selected; flags[b]=2;
+            }
+            active.swap(pending); ++depth;
+        }
+    }
+    return py::make_tuple(out,mask);
+}
+
 PYBIND11_MODULE(_mesh_inpaint,m) {
+    m.def("inpaint_labels", &inpaint_labels, py::arg("positions"),py::arg("faces").noconvert(),
+          py::arg("labels").noconvert(),py::arg("known").noconvert(),py::arg("unknown")=-1,py::arg("face_domain")=false);
     m.def("inpaint", &inpaint, py::arg("positions"),py::arg("faces").noconvert(),
-          py::arg("attributes"),py::arg("known").noconvert(),py::arg("smooth_iterations")=0);
+          py::arg("attributes"),py::arg("known").noconvert(),py::arg("smooth_iterations")=0,py::arg("face_domain")=false);
     m.def("from_texture",&from_texture,py::arg("texture"),py::arg("known").noconvert(),
           py::arg("positions"),py::arg("uv"),py::arg("faces").noconvert(),py::arg("uv_faces").noconvert(),
           py::arg("smooth_iterations")=0,py::arg("return_texture")=true);
