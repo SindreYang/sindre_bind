@@ -233,13 +233,18 @@ def patch_instant_memory(vendor):
     source = source[:i] + "}\n"
     p.write_text(source, encoding="utf-8")
 
-def patch_instant_cxx20(vendor):
+def patch_instant_cxx20(vendor, scratch):
     """Migrate scheduler APIs only; keep upstream geometry and optimization."""
     root = vendor / "external/instant-meshes"
     tbb = vendor / "external/oneTBB"
-    run("git", "clone", "--no-checkout", "https://github.com/uxlfoundation/oneTBB.git", str(tbb))
-    run("git", "checkout", "--detach", "45587e94dfb6dfe00220c5f520020a5bc745e92f", cwd=tbb)
-    shutil.rmtree(tbb / ".git")
+    # Export the pinned commit without copying Git's read-only pack files.
+    # Clone outside the staged tree; keep its metadata in the scratch workspace.
+    tbb_checkout = scratch / "oneTBB-source"
+    if tbb_checkout.exists():
+        raise FileExistsError(f"Use a fresh scratch checkout: {tbb_checkout}")
+    run("git", "clone", "--no-checkout", "https://github.com/uxlfoundation/oneTBB.git", str(tbb_checkout))
+    run("git", "checkout", "--detach", "45587e94dfb6dfe00220c5f520020a5bc745e92f", cwd=tbb_checkout)
+    shutil.copytree(tbb_checkout, tbb, ignore=shutil.ignore_patterns(".git"))
     # Avoid stale duplicate legacy TBB headers in the native include path.
     shutil.rmtree(root / "ext/tbb")
     p = root / "src/common.h"
@@ -315,6 +320,16 @@ def patch_instant_cxx20(vendor):
         replace(p, f"    optimizer.optimize{mode}(-1);\n    optimizer.notify();",
             "    {\n        std::lock_guard<ordered_lock> lock(mRes.mutex());\n"
             f"        optimizer.optimize{mode}(-1);\n        optimizer.notify();\n    }}")
+    # The pinned PSS dependency also uses the removed tbb::task API.
+    # Its own fallback is std::stable_sort: preserve equal-key order in
+    # deterministic mode, and retain upstream tbb::parallel_sort otherwise.
+    for filename in ("hierarchy.cpp", "extract.cpp"):
+        p = root / "src" / filename
+        replace(p, "#include <parallel_stable_sort.h>", "#include <algorithm>")
+        data = p.read_text(encoding="utf-8")
+        if data.count("pss::parallel_stable_sort(") != 1:
+            raise RuntimeError(f"Unexpected PSS call count: {p}")
+        p.write_text(data.replace("pss::parallel_stable_sort(", "std::stable_sort("), encoding="utf-8")
     p = root / "src/meshio.cpp"
     replace(p, "struct obj_vertexHash : std::unary_function<obj_vertex, size_t> {",
         "struct obj_vertexHash {")
@@ -488,7 +503,7 @@ def main():
                 p = vendor / "src/bindings.cpp"
                 replace(p, "PYBIND11_MODULE(_pyinstantmeshes, m)", "PYBIND11_MODULE(_instant_meshes, m)")
                 patch_instant_memory(vendor)
-                patch_instant_cxx20(vendor)
+                patch_instant_cxx20(vendor, workspace)
         if args.wheel_dir:
             wheel_dir = args.wheel_dir.resolve()
             wheel_dir.mkdir(parents=True, exist_ok=True)

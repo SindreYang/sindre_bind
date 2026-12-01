@@ -70,3 +70,7 @@ Instant Meshes 的原始 batch_process 增加可选内存输入输出，保留�
 ## 联合稳定性与官方支持的 TBB 运行库
 
 oneTBB 上游不支持静态构建，改为动态运行库随 wheel 安装（Linux 同目录 SONAME + $ORIGIN，Windows 同目录 DLL），不增加用户安装步骤。Instant Meshes 优化线程增加异常转发、锁内状态更新和 RAII join，避免未捕获线程异常终止 Python。增加四库子进程重复/并发、异常网格、全量 Clang ASan/UBSan、包含全部第三方源码的 sdist 重建检查。sdist 测试预装构建依赖并禁用 pip 索引；不等价于断网沙箱，仍需核实 wheel 和运行库装载结果。源码准备步骤仍需要网络，完整 vendoring 尚未完成。泄漏检测暂关闭，独立 RSS/泄漏专项仍待补充。
+
+## oneTBB 迁移的实际 CI 修复
+
+旧 PSS 稳定排序依赖已移除的 tbb::task，替换为其原有回退路径 std::stable_sort，保留相等键顺序，非确定性路径继续使用 tbb::parallel_sort。不重写几何算法，不降低 C++ 标准。确定性排序可能比原并行 PSS 慢，必须进行同机基准评估。Windows 不再删除只读 Git pack，固定 oneTBB 在 scratch 工作目录 checkout 后仅复制源文件（不复制 .git）。独立上游基线与单独 LKH 矩阵改为手动触发，PR 自动验证仍包含六个四库联合构建、Clang、全量 sanitizer、源码归档重建。此修改尚待 CI 验证。

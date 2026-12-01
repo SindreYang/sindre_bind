@@ -28,6 +28,8 @@ concurrency:
 
 jobs:
   source-smoke:
+    # Upstream comparison baseline, not part of the C++20 distribution.
+    if: github.event_name == 'workflow_dispatch'
     name: ${{ matrix.backend }} / ${{ matrix.os }} / Python ${{ matrix.python }}
     strategy:
       fail-fast: false
@@ -54,6 +56,7 @@ jobs:
         run: python scripts/classic_backend_smoke.py ${{ matrix.backend }} --repeat 1000 --timeout 900
 
   integrated-lkh:
+    if: github.event_name == 'workflow_dispatch'
     name: Bundled LKH / ${{ matrix.os }} / Python ${{ matrix.python }}
     strategy:
       fail-fast: false
