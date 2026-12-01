@@ -1,0 +1,35 @@
+import importlib.util
+import os
+import numpy as np
+import pytest
+
+if importlib.util.find_spec("sindre_bind._lkh") is None:
+    if os.environ.get("SINDRE_REQUIRE_LKH") == "1":
+        raise RuntimeError("required LKH native extension is missing")
+    pytest.skip("LKH research sources not staged", allow_module_level=True)
+
+from sindre_bind import lkh
+
+def test_tsp_and_atsp():
+    for matrix, cost in [
+        ([[0,2,3,2],[2,0,2,3],[3,2,0,2],[2,3,2,0]], 8),
+        ([[0,1,9],[9,0,1],[1,9,0]], 3),
+    ]:
+        d = np.array(matrix)
+        tour = lkh.solve_tsp(d, runs=1)
+        assert tour[0] == tour[-1]
+        np.testing.assert_array_equal(np.sort(tour[:-1]), np.arange(len(d)))
+        assert d[tour[:-1],tour[1:]].sum() == cost
+
+@pytest.mark.parametrize("bad", [
+    [[0,1],[1,0]], [[0,1,2],[1,0,2]], [[0,1,2],[1,0,-1],[2,1,0]],
+    [[0,2**40,2],[1,0,2],[2,1,0]], [[0.,1.,2.],[1.,0.,2.],[2.,1.,0.]],
+    [[1,1,2],[1,0,2],[2,1,0]],
+])
+def test_bad_matrix(bad):
+    with pytest.raises(ValueError):
+        lkh.solve_tsp(bad)
+
+def test_repeat():
+    for _ in range(100):
+        test_tsp_and_atsp()

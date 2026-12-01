@@ -6,6 +6,10 @@ on:
       - 'scripts/classic_backends.py'
       - 'scripts/classic_backend_smoke.py'
       - '.github/workflows/classic-backends.yml'
+      - 'src/lkh/**'
+      - 'python/sindre_bind/lkh.py'
+      - 'tests/test_lkh.py'
+      - 'CMakeLists.txt'
   workflow_dispatch:
 
 permissions:
@@ -37,3 +41,24 @@ jobs:
       - name: Repeat native calls
         if: matrix.python == '3.12'
         run: python scripts/classic_backend_smoke.py ${{ matrix.backend }} --repeat 1000 --timeout 900
+
+  integrated-lkh:
+    name: Bundled LKH / ${{ matrix.os }} / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        python: ['3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      SINDRE_REQUIRE_LKH: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python scripts/classic_backends.py lkh --workspace classic-lkh --stage-lkh
+      - run: python -m pip install ".[test]" -Ccmake.define.SINDRE_BUILD_LKH=ON
+      - run: python -m pytest tests/test_lkh.py tests/test_xatlas.py -q

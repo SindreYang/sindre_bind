@@ -2,7 +2,7 @@
 from importlib import import_module
 
 __version__ = '1.1.0'
-__all__ = ['crypto', 'gco', 'meshfix', 'xatlas']
+__all__ = ['crypto', 'gco', 'meshfix', 'xatlas', 'lkh']
 
 
 def __getattr__(name):

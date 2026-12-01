@@ -37,3 +37,14 @@ python scripts/classic_backend_smoke.py xatlas
 - 正式版本使用自带固定源码的 wheel/sdist，核心 C/C++ 接入 CMake，避免运行时下载或依赖外部 Python 绑定。若旧 C/TBB 不能直接使用 C++20，独立目标处理并记录例外。
 
 本草稿尚未完成原生构建、Sanitizer、稳定性验收或正式 API，不能视为生产版本。
+ 
+## 主库集成进度
+
+xatlas 核心及绑定已提交到 src/xatlas，默认参与主库构建。LKH 的 CMake 目标与 NumPy 接口已提交；完整源码尚未入 Git，采用固定版本的准备步骤验证同一 wheel，不依赖 elkai 外部安装：
+
+```bash
+python scripts/classic_backends.py lkh --workspace classic-lkh --stage-lkh
+python -m pip install . -Ccmake.define.SINDRE_BUILD_LKH=ON
+```
+
+仅当准备好的源码存在时默认启用 LKH，当前普通 checkout 的默认 wheel 不包含 LKH。后续须将固定源码纳入版本管理并验证完整 sdist。LKH 保留原生 C 编译和 GIL，尚不支持并行线程求解。整数矩阵接口为初版，不提供任意 TSPLIB 字符串或隐式浮点缩放。所有新增代码以 CI 实际结果为准。

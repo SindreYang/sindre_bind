@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import sys
+import shutil
 
 SOURCES = {
     "densecrf": ("https://github.com/lucasb-eyer/pydensecrf.git", "2723c7fa4f2ead16ae1ce3d8afe977724bb8f87f"),
@@ -205,6 +206,7 @@ def main():
     parser.add_argument("backend", choices=[*SOURCES, "all"])
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--wheel-dir", type=Path)
+    parser.add_argument("--stage-lkh", action="store_true", help="Copy patched LKH into the native sindre_bind build tree")
     args = parser.parse_args()
     workspace = args.workspace.resolve()
     workspace.mkdir(parents=True, exist_ok=True)
@@ -217,6 +219,17 @@ def main():
         run("git", "checkout", "--detach", commit, cwd=root)
         run("git", "submodule", "update", "--init", "--recursive", cwd=root)
         PATCHES[name](root)
+        if args.stage_lkh and name == "lkh":
+            vendor = Path(__file__).resolve().parents[1] / "src/lkh/vendor"
+            if vendor.exists():
+                raise FileExistsError(f"Use a clean source tree: {vendor}")
+            shutil.copytree(root / "LKH-3.0.8/SRC", vendor / "SRC")
+            shutil.copy2(root / "LICENSE", vendor / "LICENSE")
+            shutil.copy2(root / "elkai/_elkai.c", vendor / "binding.c")
+            p = vendor / "binding.c"
+            replace(p, '    "_elkai",', '    "_lkh",')
+            replace(p, "PyInit__elkai(void)", "PyInit__lkh(void)")
+            replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
         if args.wheel_dir:
             wheel_dir = args.wheel_dir.resolve()
             wheel_dir.mkdir(parents=True, exist_ok=True)
