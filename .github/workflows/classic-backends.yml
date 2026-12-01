@@ -1,0 +1,36 @@
+name: Classic backend source validation
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/classic_backends.py'
+      - 'scripts/classic_backend_smoke.py'
+      - '.github/workflows/classic-backends.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-smoke:
+    name: ${{ matrix.backend }} / ${{ matrix.os }} / Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [densecrf, instant_meshes, xatlas, lkh]
+        os: [ubuntu-22.04, windows-2022]
+        python: ['3.12']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip numpy
+      - run: python scripts/classic_backends.py ${{ matrix.backend }} --workspace classic-sources --wheel-dir classic-wheels
+      - name: Install only locally built wheel
+        run: python -c "import pathlib, subprocess, sys; wheels=list(pathlib.Path('classic-wheels').glob('*.whl')); assert len(wheels)==1, wheels; subprocess.run([sys.executable,'-m','pip','install','--no-deps',str(wheels[0])],check=True)"
+      - run: python scripts/classic_backend_smoke.py ${{ matrix.backend }}
