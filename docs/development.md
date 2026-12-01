@@ -2,6 +2,8 @@
 
 ## 本地检查
 
+所有原生模块统一要求 C++20，CMake 不允许降级为旧标准。推荐 GCC 11+、Clang 14+、MSVC 2022；仅使用实际受支持的 C++20 特性，不额外引入 Boost。Linux wheel 固定 manylinux_2_28 构建基线，保持 Ubuntu 22.04 等系统的兼容目标。
+
 Linux：`bash scripts/build.sh`；Windows：`scripts\build.bat`。
 也可以使用当前虚拟环境运行 `python -m pip install '.[test]'` 和 `python -m pytest tests -q`。
 

@@ -11,7 +11,7 @@ Python 与 C++ 混合工具库，提供网格修复、图割优化和经过认�
 pip install sindre_bind
 ```
 
-从源码安装需要 C++17 编译器（Windows 使用 Visual Studio C++ Build Tools，Linux 使用 GCC/Clang）。
+从源码安装需要支持 C++20 的编译器（建议 Windows Visual Studio 2022 C++ Build Tools、Linux GCC 11+ 或 Clang 14+）。预编译 Linux wheel 使用 manylinux_2_28 构建环境；C++20 源码标准不代表自动满足旧系统的运行时 ABI，兼容性以 wheel 检查为准。
 CMake、pybind11 和构建工具通过 PEP 517 自动安装：
 
 ```bash
