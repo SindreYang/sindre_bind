@@ -218,6 +218,7 @@ def test_callback_reentrant_mutation_is_rejected(algorithm):
     """
     import subprocess,sys
     code = '''
+"""隔离验证 GCO 回调期间禁止重入修改。"""
 import numpy as np
 from sindre_bind.gco.gco import GCO
 g=GCO(3,2)
@@ -225,6 +226,14 @@ g.set_data_cost(np.array([[3,0],[0,3],[3,0]]))
 g.set_neighbor_pair(0,1,1)
 g.set_neighbor_pair(1,2,1)
 def callback(*args):
+    """模拟在平滑代价回调期间修改原生图。
+
+    Args:
+        *args: 节点与标签索引。
+
+    Returns:
+        两个标签是否不同对应的整数代价。
+    """
     g.set_site_data_cost(0,0,9)
     return int(args[2]!=args[3])
 g.set_smooth_cost_function(callback)

@@ -30,6 +30,27 @@ def tracked_files():
     ]
 
 
+def embedded_scripts(tree):
+    """识别测试中的独立 Python 子进程脚本。
+
+    Args:
+        tree: Python 语法树。
+
+    Returns:
+        含具名函数定义的字符串节点和对应语法树。
+    """
+    scripts = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if re.search(r"(?m)^def [A-Za-z_]\w*\(", node.value):
+                try:
+                    parsed = ast.parse(node.value)
+                except SyntaxError:
+                    continue
+                scripts.append((node, parsed))
+    return scripts
+
+
 def strip_docstrings(tree):
     """移除 AST 的文档字符串，保留其他语义节点。
 
@@ -43,6 +64,9 @@ def strip_docstrings(tree):
         if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if ast.get_docstring(node, clean=False) is not None:
                 del node.body[0]
+    # 将独立子进程脚本也按语法树比较，允许补齐其文档字符串。
+    for node, parsed in embedded_scripts(tree):
+        node.value = strip_docstrings(parsed)
     return ast.dump(tree, include_attributes=False)
 
 
@@ -81,6 +105,10 @@ def check_python(path, source, baseline=None):
                 for n in names
             )):
                 errors.append(f"{location}: Args 未覆盖真实参数 {names}")
+    for node, _ in embedded_scripts(tree):
+        nested_count, nested_errors = check_python(f"{path}:{node.lineno}:子进程脚本", node.value)
+        count += nested_count
+        errors.extend(nested_errors)
     if baseline is not None and strip_docstrings(tree) != strip_docstrings(ast.parse(baseline)):
         errors.append(f"{path}: 除注释和文档字符串外还存在 AST 变化")
     return count, errors

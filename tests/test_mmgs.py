@@ -87,6 +87,7 @@ def test_repeat_and_host_signal_in_subprocess():
     """隔离验证重复调用及宿主信号处理器。"""
     import subprocess,sys
     code = """
+'''独立验证 MMGS 调用不会改变宿主信号处理器。'''
 import numpy as np, signal, os
 from sindre_bind import mmgs
 n=7
@@ -94,7 +95,14 @@ x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
 v=np.column_stack((x.ravel(),y.ravel(),np.zeros(n*n)))
 i=np.arange(n*n).reshape(n,n)[:-1,:-1].ravel()
 f=np.vstack((np.column_stack((i,i+1,i+n+1)),np.column_stack((i,i+n+1,i+n))))
-def handler(sig,frame): pass
+def handler(sig,frame):
+    '''保留宿主信号处理器。
+
+    Args:
+        sig: 信号编号。
+        frame: 当前调用帧。
+    '''
+    pass
 signal.signal(signal.SIGTERM,handler)
 for _ in range(20):
     a,b=mmgs.remesh(v,f,hmin=.08,hmax=.3,hausd=.01,memory_mb=64)
@@ -139,12 +147,21 @@ def test_stress_subprocess(scenario,capsys):
     """
     import os,subprocess,sys
     code = r"""
+'''独立执行 MMGS 网格、线程及异常输入压力测试。'''
 import json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from sindre_bind import mmgs
 
 def grid(n):
+    '''创建规则曲面网格。
+
+    Args:
+        n: 每轴网格顶点数。
+
+    Returns:
+        顶点和三角面数组。
+    '''
     x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
     v=np.column_stack((x.ravel(),y.ravel(),.08*np.sin(x.ravel()*5)*np.cos(y.ravel()*5)))
     i=np.arange(n*n).reshape(n,n)[:-1,:-1].ravel()
@@ -152,12 +169,23 @@ def grid(n):
     return v,f
 
 def verify(a,b):
+    '''校验输出网格的形状、坐标和面索引。
+
+    Args:
+        a: 顶点数组。
+        b: 三角面数组。
+    '''
     assert a.ndim==b.ndim==2 and a.shape[1]==b.shape[1]==3
     assert len(a)>0 and len(b)>0 and np.isfinite(a).all()
     assert b.min()>=0 and b.max()<len(a)
     assert np.all(b[:,0]!=b[:,1]) and np.all(b[:,1]!=b[:,2]) and np.all(b[:,2]!=b[:,0])
 
 def good(i=0):
+    '''执行一次有效网格重网格化并验证结果。
+
+    Args:
+        i: 用于坐标偏移的调用编号。
+    '''
     v,f=grid(9)
     v[:,0]+=i%3
     a,b=mmgs.remesh(v,f,hmin=.06,hmax=.25,hausd=.008,memory_mb=64)
@@ -222,6 +250,7 @@ def test_low_memory_refinement_subprocess(budget,capsys):
     """
     import subprocess,sys
     code=r"""
+'''独立验证低内存失败及后续调用恢复。'''
 import sys
 import numpy as np
 from sindre_bind import mmgs
