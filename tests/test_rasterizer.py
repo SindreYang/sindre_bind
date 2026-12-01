@@ -46,8 +46,6 @@ def test_parallel_deterministic():
 def test_invalid():
     for f in ([[0,-1,2]],[[0,1,3]]):
         with pytest.raises(ValueError): r.rasterize(V,f,20,20)
-    v=V.copy(); v[0,3]=0
-    with pytest.raises(ValueError): r.rasterize(v,F,20,20)
     with pytest.raises(ValueError): r.rasterize(V,F,100,100,max_pixels=5)
     v=V.copy(); v[0,0]=np.nan
     with pytest.raises(ValueError): r.rasterize(v,F,20,20)
@@ -89,3 +87,23 @@ for f in (np.array([[0,1,3]],np.int64),np.array([[0,-1,2]],np.int64),np.array([0
     except ValueError: pass
     else: raise AssertionError("invalid faces accepted")
 """],check=True,timeout=30)
+
+@pytest.mark.parametrize("behind_w",[-.5,0.0])
+def test_camera_crossing_original_barycentrics(behind_w):
+    v=np.array([[-.8,-.7,0,1],[.8,-.7,0,1],[0,.5,-1,behind_w]],float)
+    out=r.rasterize(v,F,65,65)
+    assert out.mask.sum()>30
+    yy,xx=np.nonzero(out.mask)
+    b=out.barycentric[out.mask].astype(float)
+    np.testing.assert_allclose(b.sum(axis=1),1,atol=1e-6)
+    assert (b>=0).all()
+    p=b@v
+    assert (p[:,3]>0).all()
+    np.testing.assert_allclose(p[:,0]/p[:,3],xx/32-1,atol=2e-6)
+    np.testing.assert_allclose(p[:,1]/p[:,3],yy/32-1,atol=2e-6)
+    np.testing.assert_allclose(p[:,2]/p[:,3]*.5+.5,out.depth[out.mask],atol=2e-6)
+    assert np.all(out.face_id[out.mask]==0)
+
+def test_behind_camera():
+    v=V.copy(); v[:,3]=-1
+    assert not r.rasterize(v,F,20,20).mask.any()
