@@ -1,0 +1,37 @@
+# Build only official MMGS, without CLI installation or optional libraries.
+include(FetchContent)
+set(BUILD MMGS CACHE STRING "MMG variant" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(LIBMMGS_STATIC ON CACHE BOOL "" FORCE)
+set(LIBMMGS_SHARED OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(USE_SCOTCH OFF CACHE STRING "" FORCE)
+set(USE_ELAS OFF CACHE STRING "" FORCE)
+set(USE_VTK OFF CACHE STRING "" FORCE)
+set(USE_POINTMAP OFF CACHE BOOL "" FORCE)
+set(MMG5_INT int32_t CACHE STRING "" FORCE)
+FetchContent_Declare(sindre_mmg
+  GIT_REPOSITORY https://github.com/MmgTools/mmg.git
+  GIT_TAG 4d8232c8aebfed877935d75d4d4a67e850962422
+  GIT_SUBMODULES ""
+  SOURCE_SUBDIR _sindre_manual_subdirectory)
+FetchContent_MakeAvailable(sindre_mmg)
+# Patch a build-local copy, not the original source override.
+set(mmg_src "${CMAKE_CURRENT_BINARY_DIR}/upstream")
+file(COPY "${sindre_mmg_SOURCE_DIR}/" DESTINATION "${mmg_src}" PATTERN ".git" EXCLUDE)
+set(libfile "${mmg_src}/src/mmgs/libmmgs.c")
+file(READ "${libfile}" mmg_impl)
+foreach(sig SIGABRT SIGFPE SIGILL SIGSEGV SIGTERM SIGINT)
+  string(REPLACE "signal(${sig},MMG5_excfun);" "/* signal ownership stays with host */" mmg_impl "${mmg_impl}")
+endforeach()
+file(WRITE "${libfile}" "${mmg_impl}")
+add_subdirectory("${mmg_src}" "${CMAKE_CURRENT_BINARY_DIR}/mmg-build" EXCLUDE_FROM_ALL)
+if(NOT TARGET libmmgs_a OR TARGET libmmg2d_a OR TARGET libmmg3d_a)
+  message(FATAL_ERROR "Expected only MMGS static target")
+endif()
+pybind11_add_module(_mmgs wrapper.cpp)
+target_compile_features(_mmgs PRIVATE cxx_std_20)
+target_link_libraries(_mmgs PRIVATE libmmgs_a)
+add_dependencies(_mmgs libmmgs_a)
+install(TARGETS _mmgs LIBRARY DESTINATION sindre_bind/mmgs RUNTIME DESTINATION sindre_bind/mmgs)
+install(FILES LICENSE.mmgpy UPSTREAM.md "${mmg_src}/LICENSE" "${mmg_src}/COPYING" "${mmg_src}/COPYING.LESSER" DESTINATION sindre_bind/mmgs)

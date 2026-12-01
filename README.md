@@ -117,3 +117,13 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 详见 [开发与发布](docs/development.md) 和 [升级说明](docs/migration-1.1.md)。
 
 第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/gco/src/GCO_README.TXT`。
+
+## MMGS surface remeshing
+
+```python
+from sindre_bind import mmgs
+vertices, faces = mmgs.remesh(vertices, faces, hmin=0.05, hmax=0.5, hausd=0.02,
+                              feature_angle=30, anisotropic=True)
+```
+
+Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/mmgs/UPSTREAM.md).

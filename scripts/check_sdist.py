@@ -10,7 +10,7 @@ with tarfile.open(archives[0]) as archive:
     invalid = [n for n in names if n.endswith(('.so', '.pyd', '.whl', '.pyc'))
                or '/.pytest_cache/' in n or '/__pycache__/' in n]
     required = ['src/gco/wrapper.cpp', 'src/meshfix/wrapper.cpp',
-                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py']
+                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py', 'src/mmgs/wrapper.cpp', 'src/mmgs/mmgpy_options.hpp', 'src/mmgs/CMakeLists.txt', 'tests/test_mmgs.py']
     if invalid or any(not any(n.endswith('/' + p) for n in names) for p in required):
         raise SystemExit(f'Invalid source distribution: {invalid}')
 print('Source distribution is complete and contains no prebuilt binaries or caches')
