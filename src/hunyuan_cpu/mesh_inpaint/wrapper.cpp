@@ -18,6 +18,10 @@ using I64 = py::array_t<int64_t, py::array::c_style>;
 using U8 = py::array_t<uint8_t, py::array::c_style>;
 using Id = uint32_t;
 
+template<class T> static void aligned(const T* p) {
+    if (reinterpret_cast<std::uintptr_t>(p)%alignof(T))
+        throw py::value_error("unaligned native input; use the public wrapper");
+}
 struct Edge { Id v; double weight; };
 struct Graph {
     std::vector<size_t> offsets;
@@ -35,6 +39,7 @@ static Graph build_graph(const F32& positions, const I64& faces) {
     if (n > std::numeric_limits<Id>::max())
         throw std::overflow_error("too many vertices");
     const auto* p = positions.data();
+    aligned(p); aligned(faces.data());
     for (py::ssize_t i = 0; i < positions.size(); ++i)
         if (!std::isfinite(p[i])) throw py::value_error("positions must be finite");
     std::vector<std::pair<Id,Id>> pairs;
@@ -138,6 +143,7 @@ static py::tuple inpaint(const F32& positions, const I64& faces, const F32& attr
         throw py::value_error("known must be (N,)");
     if(smooth_iterations>1000) throw py::value_error("smooth_iterations exceeds 1000");
     auto n=static_cast<size_t>(positions.shape(0)), c=static_cast<size_t>(attributes.shape(1));
+    aligned(attributes.data()); aligned(known.data());
     Graph g=build_graph(positions,faces);
     py::array_t<float> out({positions.shape(0),attributes.shape(1)});
     py::array_t<uint8_t> mask(positions.shape(0));
@@ -177,6 +183,7 @@ static py::tuple from_texture(const F32& texture, const U8& known, const F32& po
     const auto c=static_cast<size_t>(texture.shape(2));
     if(n && c>static_cast<size_t>(std::numeric_limits<py::ssize_t>::max())/n)
         throw std::overflow_error("attribute size overflow");
+    aligned(texture.data()); aligned(known.data()); aligned(uv.data()); aligned(uv_faces.data());
     Graph g=build_graph(positions,faces);
     std::vector<size_t> pixels(static_cast<size_t>(uv.shape(0)));
     for(size_t i=0;i<pixels.size();++i) {
