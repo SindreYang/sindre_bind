@@ -219,13 +219,19 @@ def test_repeat_native_operations(tetra):
     ("threads", 90),
     ("pathological", 90),
     ("grid", 100),
+    ("million", 110),
 ])
-def test_native_stress_subprocess(scenario, timeout):
+def test_native_stress_subprocess(scenario, timeout, capsys):
     import os
     from pathlib import Path
     import subprocess
     import sys
 
+    if scenario == "million" and not (os.environ.get("MESHFIX_STRESS_MILLION") == "1" or (
+        sys.platform.startswith("linux") and sys.version_info[:2] == (3,12)
+        and os.environ.get("CI") and not os.environ.get("ASAN_OPTIONS")
+    )):
+        pytest.skip("million-face stress runs on Linux release CI or explicit opt-in")
     script = Path(__file__).with_name("meshfix_stress.py")
     result = subprocess.run(
         [sys.executable, "-X", "faulthandler", str(script), scenario],
@@ -236,4 +242,7 @@ def test_native_stress_subprocess(scenario, timeout):
     assert result.returncode == 0, (
         f"{scenario}: process exit {result.returncode}\n{result.stdout[-12000:]}"
     )
-    print(result.stdout[-4000:])
+    reports = [line for line in result.stdout.splitlines() if "STRESS_RESULT " in line]
+    assert reports, f"{scenario}: missing stress report"
+    with capsys.disabled():
+        print(reports[-1], flush=True)

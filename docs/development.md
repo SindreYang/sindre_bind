@@ -62,7 +62,7 @@ workflow 为 `release.yml`、environment 为 `pypi`；在 GitHub 新建 `pypi` �
 不可修复网格是允许的。Linux 非 ASan 环境同时记录预热后的 RSS（仅粗略泄漏检测）。
 ASan/UBSan 使用同一批测试，但不根据 ASan 的分配器缓存判断 RSS。
 
-百万面专项（独立执行，约 100 万面，只验证局部补洞及组件相关操作，不是百万面全量自交修复）：
+百万面专项在 Linux CPython 3.12 非 ASan CI 中执行，也可本地设置 MESHFIX_STRESS_MILLION=1 或直接运行下方命令。约 100 万面，只验证局部补洞及组件相关操作，不是百万面全量自交修复：
 
 ```bash
 python -X faulthandler tests/meshfix_stress.py million
