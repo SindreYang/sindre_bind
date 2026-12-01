@@ -218,11 +218,11 @@ void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::compute_m
 			active->push_back(i);
 
 	// Creates (THREAD_COUNT - 1) threads and joins in on the action
-	thread_group tgrp;
+	boost::thread_group tgrp;
 
 	for (char i = 1; i < THREAD_COUNT; i++)
 	{
-		thread *t = new thread(&RegionWorker::work_loop, workers[i]);
+		boost::thread *t = new boost::thread(&RegionWorker::work_loop, workers[i]);
 		tgrp.add_thread(t);
 	}
 
@@ -233,7 +233,7 @@ void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::compute_m
 template <typename CapType, typename FlowType, typename A0, typename A1, typename A2, typename A3, typename A4, typename A5, typename A6>
 void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::update_region_sync(RegionWorker& worker)
 {
-	mutex::scoped_lock lock(active_mutex);
+	boost::mutex::scoped_lock lock(active_mutex);
 
 	// Release blocks from old region back
 	Block* block;
@@ -375,7 +375,7 @@ void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::update_re
 template <typename CapType, typename FlowType, typename A0, typename A1, typename A2, typename A3, typename A4, typename A5, typename A6>
 void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::update_data_sync(RegionWorker& worker)
 {
-	mutex::scoped_lock lock(data_mutex);
+	boost::mutex::scoped_lock lock(data_mutex);
 
 	// Update flow to sink
 	flow += worker.flow_to_sink;
@@ -424,7 +424,7 @@ template <typename CapType, typename FlowType, typename A0, typename A1, typenam
 void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::wait_for_gap_relabeling()
 {
 	// All threads collapse here, and the last thread up does gap relabeling
-	mutex::scoped_lock lock(busy_mutex);
+	boost::mutex::scoped_lock lock(busy_mutex);
 
 	if (busy_count > 1)
 	{
@@ -447,7 +447,7 @@ template <typename CapType, typename FlowType, typename A0, typename A1, typenam
 void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::wait_for_work()
 {
 	// All threads collapse here, and wait until more work is available, or all work is done
-	mutex::scoped_lock lock(busy_mutex);
+	boost::mutex::scoped_lock lock(busy_mutex);
 
 	// If other threads are running (busy or waiting for a gap that was relabeled), sleep
 	if (busy_count > 1 || (!gap_found && gap_count > 0))

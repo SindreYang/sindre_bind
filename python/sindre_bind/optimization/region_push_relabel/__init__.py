@@ -1,7 +1,8 @@
 """Optional regular-grid maximum flow, source=0 and sink=1."""
 from time import perf_counter
 import numpy as np
-from . import _region_push_relabel
+from importlib import import_module
+_region_push_relabel = import_module('._region_push_relabel', __name__)
 from ..pairwise import OptimizationResult
 
 def _capacity(value):

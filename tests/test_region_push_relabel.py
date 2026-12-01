@@ -1,7 +1,7 @@
 import itertools
 import numpy as np
 import pytest
-pytest.importorskip('sindre_bind.optimization.region_push_relabel._region_push_relabel')
+pytest.importorskip('sindre_bind.optimization.region_push_relabel._region_push_relabel', exc_type=ImportError)
 from sindre_bind.optimization import region_push_relabel
 
 @pytest.mark.parametrize('shape',[(2,3),(2,2,2)])

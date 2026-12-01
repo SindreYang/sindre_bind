@@ -70,11 +70,11 @@ static py::tuple run(const Arr& source,const Arr& sink,const std::vector<Arr>& f
     }
     py::array_t<unsigned char> labels(shape);
     Capacity flow;
+    auto* output=labels.mutable_data();
     {
         py::gil_scoped_release release;
         solver.compute_maxflow();
         flow=solver.get_flow();
-        auto* output=labels.mutable_data();
         for(size_t i=0;i<n;++i)output[i]=static_cast<unsigned char>(solver.get_segment(i));
     }
     // Verify returned cut before reporting a result.

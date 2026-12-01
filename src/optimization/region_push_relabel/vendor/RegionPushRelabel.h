@@ -181,17 +181,17 @@ private:
 	};
 
 	// Shared variables
-	mutex active_mutex;
+	boost::mutex active_mutex;
 	DoublyLinkedArray<size_t>* active;
 
-	mutex busy_mutex;
-	condition_variable gap_cond;
-	condition_variable work_cond;
+	boost::mutex busy_mutex;
+	boost::condition_variable gap_cond;
+	boost::condition_variable work_cond;
 	bool work_done;
 	int busy_count;
 	int gap_count;
 
-	mutex data_mutex;
+	boost::mutex data_mutex;
 	size_t* label_counts;
 	bool gap_found;
 	vector<size_t> possible_gaps;
