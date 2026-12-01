@@ -16,7 +16,7 @@ def marching_cubes(volume, level=0.0, *, spacing=(1., 1., 1.), origin=(0., 0., 0
             not np.isfinite(spacing).all() or not np.isfinite(origin).all() or
             np.any(spacing <= 0)):
         raise ValueError("spacing must be positive and finite; origin must be finite (3,)")
-    v, f = _marching_cubes(np.asarray(volume), level)
+    v, f = _marching_cubes(np.require(np.asarray(volume),requirements=["A"]), level)
     with np.errstate(over="raise", invalid="raise"):
         v *= spacing
         v += origin
