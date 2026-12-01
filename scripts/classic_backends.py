@@ -31,6 +31,10 @@ def patch_densecrf(root):
     replace(p, "        self._this.addPairwiseEnergy(eigen.c_matrixXf(features), _labelcomp(compat), kernel, normalization)",
         "        if features.shape[0] <= 0 or not np.isfinite(np.asarray(features)).all():\n"
         "            raise ValueError('Features must be nonempty and finite')\n"
+        "        if not np.isfinite(np.asarray(compat)).all():\n"
+        "            raise ValueError('Compatibility must be finite')\n"
+        "        if not isinstance(compat, Number) and np.shape(compat) not in ((self._nlabel,), (self._nlabel, self._nlabel)):\n"
+        "            raise ValueError('Invalid label compatibility dimensions')\n"
         "        self._this.addPairwiseEnergy(eigen.c_matrixXf(features), _labelcomp(compat), kernel, normalization)")
     replace(p, "        if f is None:\n            self._this.setUnaryEnergy(eigen.c_matrixXf(u))",
         "        if not np.isfinite(np.asarray(u)).all():\n"
@@ -60,6 +64,12 @@ def patch_xatlas(root):
     for (py::ssize_t i = 0; i < indices.size(); ++i)
         if (indices.data()[i] >= static_cast<uint32_t>(positions.shape(0)))
             throw std::invalid_argument("Index out of range");
+    if (normals)
+        for (py::ssize_t i = 0; i < normals->size(); ++i)
+            if (!std::isfinite(normals->data()[i])) throw std::invalid_argument("Non-finite normal");
+    if (uvs)
+        for (py::ssize_t i = 0; i < uvs->size(); ++i)
+            if (!std::isfinite(uvs->data()[i])) throw std::invalid_argument("Non-finite UV");
     // Fill the mesh declaration
     xatlas::MeshDecl meshDecl;""")
     replace(p, "    // Fill the mesh declaration\n    xatlas::UvMeshDecl meshDecl;",
@@ -115,6 +125,12 @@ def patch_instant(root):
     // Create temporary files with RAII cleanup""")
 
 def patch_lkh(root):
+    # Modern scikit-build-core rejects the old non-PEP-621 project.url key.
+    replace(root / "pyproject.toml", 'url = "https://github.com/fikisipi/elkai"\n', "")
+    p = root / "LKH-3.0.8/SRC/LKHmain.c"
+    replace(p, "void ElkaiSolveProblem(gbString params, gbString problem, int *tourSize, int **tourPtr) {\n    ClearLines();",
+        "void ElkaiSolveProblem(gbString params, gbString problem, int *tourSize, int **tourPtr) {\n"
+        "    ReadableTourClear();\n    *tourSize = 0;\n    if (tourPtr) *tourPtr = NULL;\n    ClearLines();")
     p = root / "elkai/_elkai.c"
     replace(p, """    if(PyObject_Length(args) != 2) {
         PyErr_SetString(PyExc_TypeError, "Expected two arguments");

@@ -19,7 +19,7 @@ jobs:
       matrix:
         backend: [densecrf, instant_meshes, xatlas, lkh]
         os: [ubuntu-22.04, windows-2022]
-        python: ['3.12']
+        python: ['3.12', '3.13', '3.14']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     env:
@@ -33,4 +33,7 @@ jobs:
       - run: python scripts/classic_backends.py ${{ matrix.backend }} --workspace classic-sources --wheel-dir classic-wheels
       - name: Install only locally built wheel
         run: python -c "import pathlib, subprocess, sys; wheels=list(pathlib.Path('classic-wheels').glob('*.whl')); assert len(wheels)==1, wheels; subprocess.run([sys.executable,'-m','pip','install','--no-deps',str(wheels[0])],check=True)"
-      - run: python scripts/classic_backend_smoke.py ${{ matrix.backend }}
+      - run: python scripts/classic_backend_smoke.py ${{ matrix.backend }} --repeat 20
+      - name: Repeat native calls
+        if: matrix.python == '3.12'
+        run: python scripts/classic_backend_smoke.py ${{ matrix.backend }} --repeat 1000 --timeout 900
