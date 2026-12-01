@@ -1,6 +1,6 @@
 # Optimization / 优化算法
 
-研究用途原生算法统一放在 optimization 下，各求解器保持独立构建和加载。
+研究用途原生算法统一放在 optimization 下，各求解器保持独立构建和加载。所有后端均遵循 [项目开发原则](design-principles.md)，以算法正确性、稳定性和原生进程安全为接入门槛。
 
 ## 已实现
 

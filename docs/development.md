@@ -1,5 +1,7 @@
 # 开发与发布
 
+本文件说明具体构建与发布流程。所有原生模块和 PR 均须遵循 [项目开发原则](design-principles.md)：C++20、Clang 优先、稳定与进程安全优先。
+
 ## 本地检查
 
 所有原生模块统一要求 C++20，CMake 不允许降级为旧标准。推荐 GCC 11+、Clang 14+、MSVC 2022；仅使用实际受支持的 C++20 特性，不额外引入 Boost。Linux wheel 固定 manylinux_2_28 构建基线，保持 Ubuntu 22.04 等系统的兼容目标。
