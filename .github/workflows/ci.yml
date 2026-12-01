@@ -90,7 +90,7 @@ jobs:
           python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py -vv -s
 
   region-grid:
-    name: Experimental RegionPushRelabel (${{ matrix.os }})
+    name: Optimization-only native tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -102,9 +102,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON'
+      # Isolate optimization from the independently maintained MeshFix module.
+      # Full Windows wheels above must still build and pass all tests.
+      - if: runner.os == 'Windows'
+        run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_BUILD_MESHFIX=OFF' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=MSVC'
+      - if: runner.os == 'Linux'
+        run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_BUILD_MESHFIX=OFF' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=GNU'
       - run: python -c "from sindre_bind.optimization.region_push_relabel import solve"
-      - run: python -m pytest tests/test_region_push_relabel.py -q
+      - run: python -m pip install pytest-timeout
+      - run: python -m pytest tests/test_gco.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py -q --timeout=120
 
   clang-release:
     name: Clang 18 Release and static analysis
@@ -199,7 +205,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang-18
       - run: python -m pip install . --config-settings 'cmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=${{ matrix.expected }}'
       - name: Measure isolated native cases
-        run: python benchmarks/native_benchmark.py --compiler "${{ matrix.compiler }}" --sizes 1000 10000 --repeats 3 --output benchmark.json
+        run: python benchmarks/native_benchmark.py --compiler "${{ matrix.compiler }}" --sizes 1000 10000 100000 --repeats 3 --output benchmark.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

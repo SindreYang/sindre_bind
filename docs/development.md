@@ -107,3 +107,5 @@ python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation
 
 每次输出 `STRESS_RESULT` JSON，包含操作结果、耗时、面数及可用的 RSS。
 建议上层进程设置超时并保留原始网格；若子进程崩溃，不使用未完成的输出。
+
+优化模块跨平台专项：CI 独立构建 `SINDRE_BUILD_MESHFIX=OFF` 和 `SINDRE_BUILD_REGION_PUSH_RELABEL=ON`，分别验证 GCC/MSVC，完整发行 wheel 的全库构建和回归仍为独立门槛。性能基准 CI 增加 100000 请求规模；网格规模按立方体实际体素数记录，不将独立机器耗时直接视为加速比。

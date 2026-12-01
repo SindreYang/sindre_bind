@@ -75,3 +75,5 @@ GCO 的 Block/DBlock 分配释放不匹配已定位（CI #46691947953，ASan）�
 SRMP 安全复核（CI #46696725606）：UBSan 发现 InitSRMP 将排序编号存入空指针并进行指针加法。改用独立整数顺序字段，避免未定义行为；新增随机高阶因子、孤立节点和不连通图的穷举回归。未关闭 sanitizer。Linux 运行时检查即使 Windows 矩阵失败也会独立执行，完整 Windows 构建依然为正式验收要求。
 
 RegionPushRelabel 安全复核（CI #46697244718）：三维网格的预计算邻接位掩码被误当作位索引，导致移位 32 位的未定义行为。修复为直接合并掩码，增加三维跨块、非等边网格回归。SRMP 与 TouchExpand 已通过该轮 sanitizer 对应测试；全套仍需复验。
+
+CI #46699813295 的 GCO、TRW-S、QPBO、LSA-TR、SRMP、TouchExpand、RegionPushRelabel 全部现有测试已通过 Clang ASan/UBSan（未启用 leak 检测）。新增独立 MSVC/GCC 优化模块测试和跨分页随机有向网格与 QPBO 精确下界对照；完整 Windows wheel 验收仍保留，MeshFix 不在此 PR 改动范围内。新增 100000 请求规模的性能基准，结果须以新一轮 CI 为准。
