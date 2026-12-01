@@ -210,3 +210,30 @@ def test_repeat_native_operations(tetra):
         assert len(mesh.to_numpy()[1]) == 4
         assert mesh.remove_small_components() == 0
         assert mesh.join_components() == 0
+
+
+# Run native stress scenarios in child processes: an abort or hang becomes a
+# failing test with its reproducible scenario rather than killing pytest.
+@pytest.mark.parametrize("scenario,timeout", [
+    ("lifetime", 90),
+    ("threads", 90),
+    ("pathological", 90),
+    ("grid", 100),
+])
+def test_native_stress_subprocess(scenario, timeout):
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    script = Path(__file__).with_name("meshfix_stress.py")
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", str(script), scenario],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, errors="replace", timeout=timeout,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
+    assert result.returncode == 0, (
+        f"{scenario}: process exit {result.returncode}\n{result.stdout[-12000:]}"
+    )
+    print(result.stdout[-4000:])
