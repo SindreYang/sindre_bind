@@ -9,7 +9,13 @@ def _indices(a):
     return np.ascontiguousarray(a,dtype=np.int64)
 
 def _mask(a):
-    return np.ascontiguousarray(np.asarray(a)!=0,dtype=np.uint8)
+    a=np.asarray(a)
+    if a.dtype.kind not in "biuf" or (a.dtype.kind=="f" and not np.isfinite(a).all()):
+        raise ValueError("mask must be finite real numeric or boolean")
+    return np.ascontiguousarray(a!=0,dtype=np.uint8)
+
+def _texture_mask(a):
+    return _mask(a)*np.uint8(255)
 
 def _values(a):
     a=np.asarray(a)
@@ -29,6 +35,7 @@ def _iterations(method, iterations):
 def inpaint_vertex_attributes(vertices,faces,attributes,known,*,method="forward",iterations=None):
     """Fill unknown rows; return values and status (0 unresolved, 1 known, 2 inferred).
     Known attributes are preserved in float32. Unseeded components remain zero/status 0.
+    Do not mutate input buffers concurrently during a call.
     """
     a=_values(attributes)
     scalar=a.ndim==1
@@ -38,12 +45,12 @@ def inpaint_vertex_attributes(vertices,faces,attributes,known,*,method="forward"
 
 def inpaint_texture(texture,mask,vertices,uv,faces,uv_faces,*,method="forward",iterations=None):
     """Fill missing UV-corner samples, not arbitrary interior image holes."""
-    return _native.from_texture(_values(texture),_mask(mask),_values(vertices),_values(uv),
+    return _native.from_texture(_values(texture),_texture_mask(mask),_values(vertices),_values(uv),
         _indices(faces),_indices(uv_faces),_iterations(method,iterations),True)
 
 def inpaint_vertex_colors(texture,mask,vertices,uv,faces,uv_faces,*,method="forward",iterations=None):
     """Sample texture into vertex attributes and propagate unknown samples."""
-    return _native.from_texture(_values(texture),_mask(mask),_values(vertices),_values(uv),
+    return _native.from_texture(_values(texture),_texture_mask(mask),_values(vertices),_values(uv),
         _indices(faces),_indices(uv_faces),_iterations(method,iterations),False)
 
 inpaint_features=inpaint_vertex_attributes
