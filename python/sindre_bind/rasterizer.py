@@ -225,7 +225,7 @@ def render_texture(result,uv_faces,uv,texture,*,background=0):
         flat[take]=(1-dy)*((1-dx)*texture[y0,x0]+dx*texture[y0,x1])+dy*((1-dx)*texture[y1,x0]+dx*texture[y1,x1])
     return out
 
-def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_bytes):
+def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_bytes, threads):
     """验证输入并调用原生连续属性累积器。
 
     Args:
@@ -235,6 +235,7 @@ def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_
         vertex_count: 原始顶点数。
         confidence: 像素权重或 None。
         max_output_bytes: 累积数组字节预算。
+        threads: 反投影线程数，0 为自动选择。
     """
     ids=np.asarray(result.face_id)
     bary=np.asarray(result.barycentric)
@@ -258,12 +259,14 @@ def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_
         raise ValueError("vertex_count must be a nonnegative integer")
     if not isinstance(max_output_bytes,(int,np.integer)) or max_output_bytes<=0:
         raise ValueError("max_output_bytes must be positive")
+    if not isinstance(threads,(int,np.integer)) or not 0<=threads<=32:
+        raise ValueError("threads must be in [0,32]")
     a,w=_rasterizer.accumulate_pixels(
         np.require(ids,dtype=np.int32,requirements=["C","A"]),
         np.require(bary,dtype=np.float32,requirements=["C","A"]),
         faces,np.require(image,dtype=np.float32,requirements=["C","A"]),
         np.require(confidence,dtype=np.float32,requirements=["C","A"]),
-        int(vertex_count),int(max_output_bytes))
+        int(vertex_count),int(max_output_bytes),int(threads))
     return a,w,scalar
 
 def _normalize_projection(sums, weights, scalar):
@@ -279,7 +282,7 @@ def _normalize_projection(sums, weights, scalar):
     return (sums[:,0] if scalar else sums),weights
 
 def project_to_mesh(result, faces, image, vertex_count, *, confidence=None,
-                    max_output_bytes=1073741824):
+                    max_output_bytes=1073741824, threads=0):
     """将二维连续属性反投影到原始网格顶点。
 
     Args:
@@ -289,6 +292,7 @@ def project_to_mesh(result, faces, image, vertex_count, *, confidence=None,
         vertex_count: 原始顶点数，包含未被观测的顶点。
         confidence: 可选非负像素权重 (H,W)，零表示忽略。
         max_output_bytes: 单视图顶点累积数组的最大字节数。
+        threads: 0 自动选择；高维按通道并行，低维保留串行路径。
 
     Returns:
         (attributes, weights)，连续属性为 float64；权重为零表示未观测。
@@ -300,10 +304,10 @@ def project_to_mesh(result, faces, image, vertex_count, *, confidence=None,
         不对离散标签插值。调用期间不得修改输入缓冲区。
     """
     a,w,scalar=_accumulate_view(result,_faces(faces),image,vertex_count,
-                               confidence,max_output_bytes)
+                               confidence,max_output_bytes,threads)
     return _normalize_projection(a,w,scalar)
 
-def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824):
+def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824, threads=0):
     """按像素置信度和重心权重融合多个视图，逐视图处理。
 
     Args:
@@ -311,6 +315,7 @@ def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824):
         faces: 与全部视图一致的原始三角面索引。
         vertex_count: 原始顶点数。
         max_output_bytes: 每组顶点累积数组的最大字节数。
+        threads: 每视图反投影线程数，0 自动选择。
 
     Returns:
         (attributes, weights)，权重为零的顶点保持零。融合时最多同时
@@ -324,7 +329,7 @@ def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824):
     weights=None
     scalar=None
     for result,image,confidence in views:
-        a,w,is_scalar=_accumulate_view(result,f,image,vertex_count,confidence,max_output_bytes)
+        a,w,is_scalar=_accumulate_view(result,f,image,vertex_count,confidence,max_output_bytes,threads)
         if total is None:
             total,weights,scalar=a,w,is_scalar
         else:

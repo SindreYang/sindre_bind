@@ -51,7 +51,7 @@ def run(case,size,threads,repeats):
         result=m.rasterize(v,f,size,size,threads=threads)
         channels=256 if case=="backproject_highdim" else 16
         image=np.ones((size,size,channels),np.float32)
-        call=lambda:m.project_to_mesh(result,f,image,len(v))
+        call=lambda:m.project_to_mesh(result,f,image,len(v),threads=threads)
     else:
         from sindre_bind import rasterizer as m
         v,f=grid(224,True)
@@ -63,7 +63,10 @@ def run(case,size,threads,repeats):
         elif case=="inpaint": assert np.all(out[1]>0)
         elif case.startswith("backproject"):
             assert out[1].sum()>0
-            np.testing.assert_allclose(out[0][out[1]>0],1)
+            # 分块校验，避免高级索引复制整个高维属性数组，污染峰值内存统计。
+            for start in range(0,len(out[1]),4096):
+                end=min(start+4096,len(out[1]))
+                np.testing.assert_allclose(out[0][start:end][out[1][start:end]>0],1)
         else: assert out.mask.any()
         del out
     try:
@@ -89,7 +92,7 @@ def main():
     cases=[("pymcubes",128,1),("pymcubes",256,1),("inpaint",100000,1),("inpaint",1000000,1)]
     cases.extend(("rasterizer",s,t) for s in (512,1024,2048) for t in (1,4))
     cases.extend(("backproject",s,1) for s in (512,1024,2048))
-    cases.append(("backproject_highdim",256,1))
+    cases.extend(("backproject_highdim",s,t) for s in (256,512) for t in (1,4))
     results=[]
     for c,s,t in cases:
         raw=subprocess.check_output([sys.executable,__file__,"--case",c,"--size",str(s),"--threads",str(t),"--repeats",str(args.repeats)],text=True)

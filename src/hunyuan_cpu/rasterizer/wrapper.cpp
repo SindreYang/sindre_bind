@@ -254,11 +254,12 @@ static py::tuple rasterize(const F64& clip,const I64& faces,int width,int height
 // 直接遍历像素与三个顶点，不构建 (H*W,3,C) 临时数组。
 using I32 = py::array_t<int32_t, py::array::c_style>;
 using F32 = py::array_t<float, py::array::c_style>;
-// Args: face_id, bary, faces, image, confidence, vertex_count, max_output_bytes。
+// Args: face_id, bary, faces, image, confidence, vertex_count, max_output_bytes, threads。
 // Returns: float64 未归一化顶点属性和累积权重。
 static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64& faces,
                                    const F32& image,const F32& confidence,
-                                   py::ssize_t vertex_count,size_t max_output_bytes) {
+                                   py::ssize_t vertex_count,size_t max_output_bytes,int threads) {
+    if(threads<0 || threads>32) throw py::value_error("threads must be in [0,32]");
     if(face_id.ndim()!=2 || bary.ndim()!=3 || bary.shape(0)!=face_id.shape(0) ||
        bary.shape(1)!=face_id.shape(1) || bary.shape(2)!=3)
         throw py::value_error("invalid raster result shape");
@@ -284,6 +285,12 @@ static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64&
     const auto* values=image.data(); const auto* conf=confidence.data();
     const size_t pixels=static_cast<size_t>(face_id.size());
     const size_t nf=static_cast<size_t>(faces.shape(0));
+    // 低维属性继续使用单遍串行快速路径；高维按通道分片。
+    // 每个工作线程独占每个顶点的通道区间，不复制 N*C 累积数组。
+    const unsigned hw=std::max(1u,std::thread::hardware_concurrency());
+    size_t nt=threads?static_cast<size_t>(threads):
+        ((c>=128 && pixels>=65536)?std::min(4u,hw):1u);
+    nt=std::max(size_t(1),std::min(nt,c/32));
     py::array_t<double> sums({vertex_count,image.shape(2)});
     py::array_t<double> weights(vertex_count);
     auto* s=sums.mutable_data(); auto* w=weights.mutable_data();
@@ -324,8 +331,36 @@ static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64&
                     throw std::invalid_argument("face vertex index out of range");
                 const size_t vertex=static_cast<size_t>(raw);
                 w[vertex]+=weight;
-                auto* dst=s+vertex*c;
-                for(size_t j=0;j<c;++j) dst[j]+=weight*src[j];
+                if(nt==1) {
+                    auto* dst=s+vertex*c;
+                    for(size_t j=0;j<c;++j) dst[j]+=weight*src[j];
+                }
+            }
+        }
+        if(nt>1) {
+            // 第一遍已验证全部参与计算的索引、置信度、重心坐标和属性。
+            // 工作线程只读取输入，写入互不重叠的通道；像素遍历顺序不变。
+            // 不在工作线程中访问 Python 对象或分配临时大数组。
+            std::vector<std::jthread> workers;
+            workers.reserve(nt);
+            for(size_t t=0;t<nt;++t) {
+                const size_t begin=(c/nt)*t+std::min(t,c%nt);
+                const size_t end=begin+c/nt+(t<c%nt?1:0);
+                workers.emplace_back([=]() noexcept {
+                    for(size_t p=0;p<pixels;++p) {
+                        const int32_t face=ids[p];
+                        if(face==-1 || conf[p]==0) continue;
+                        const double total=double(b[p*3])+double(b[p*3+1])+double(b[p*3+2]);
+                        const auto* src=values+p*c;
+                        for(size_t k=0;k<3;++k) {
+                            const double weight=double(conf[p])*b[p*3+k]/total;
+                            if(weight==0) continue;
+                            const size_t vertex=static_cast<size_t>(f[static_cast<size_t>(face)*3+k]);
+                            auto* dst=s+vertex*c;
+                            for(size_t j=begin;j<end;++j) dst[j]+=weight*src[j];
+                        }
+                    }
+                });
             }
         }
     }
@@ -336,7 +371,7 @@ PYBIND11_MODULE(_rasterizer,m) {
     m.def("accumulate_pixels",&accumulate_pixels,py::arg("face_id").noconvert(),
         py::arg("barycentric").noconvert(),py::arg("faces").noconvert(),
         py::arg("image").noconvert(),py::arg("confidence").noconvert(),
-        py::arg("vertex_count"),py::arg("max_output_bytes")=1073741824,
+        py::arg("vertex_count"),py::arg("max_output_bytes")=1073741824,py::arg("threads")=0,
         "按重心坐标和置信度累积顶点连续属性与权重。");
     m.def("rasterize",&rasterize,py::arg("clip_vertices"),py::arg("faces").noconvert(),
         py::arg("width"),py::arg("height"),py::arg("threads")=0,py::arg("max_pixels")=16777216,

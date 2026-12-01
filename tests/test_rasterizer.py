@@ -243,3 +243,29 @@ def test_rasterize_batch():
     assert next(results).mask.any()
     assert not next(results).mask.any()
     with pytest.raises(StopIteration): next(results)
+
+
+@pytest.mark.parametrize("channels",[64,129,256])
+def test_backproject_parallel_consistency(channels):
+    """对照高维反投影串行与通道并行的输出、权重及非法输入处理。
+
+    Args:
+        channels: 输入特征通道数，覆盖非整除分片。
+    """
+    rng=np.random.default_rng(31)
+    result=r.rasterize(V,F,65,65)
+    image=rng.normal(size=(65,65,channels)).astype(np.float32)
+    conf=rng.random((65,65),dtype=np.float32)
+    conf[::3]=0
+    image[~result.mask]=np.nan
+    a,w=r.project_to_mesh(result,F,image,4,confidence=conf,threads=1)
+    b,z=r.project_to_mesh(result,F,image,4,confidence=conf,threads=4)
+    np.testing.assert_allclose(a,b,rtol=1e-12,atol=1e-12)
+    np.testing.assert_array_equal(w,z)
+    assert not z[3] and not b[3].any()
+    image[0,0]=np.nan
+    conf[0,0]=1
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image,4,confidence=conf,threads=4)
+    with pytest.raises(ValueError):
+        r.project_to_mesh(result,F,image,4,threads=33)
