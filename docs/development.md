@@ -109,3 +109,8 @@ python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation
 建议上层进程设置超时并保留原始网格；若子进程崩溃，不使用未完成的输出。
 
 优化模块跨平台专项：CI 独立构建 `SINDRE_BUILD_MESHFIX=OFF` 和 `SINDRE_BUILD_REGION_PUSH_RELABEL=ON`，分别验证 GCC/MSVC，完整发行 wheel 的全库构建和回归仍为独立门槛。性能基准 CI 增加 100000 请求规模；网格规模按立方体实际体素数记录，不将独立机器耗时直接视为加速比。
+
+### MSVC C++20 兼容及 SRMP 复验
+MeshFix 的内部文件扩展名比较函数仅改为接收 const char*，并以 unsigned char 调用 tolower；不修改网格算法、公开 Python API 或全库 C++20/MSVC 发布策略。完整 Windows CPython 3.12–3.14 wheel 仍需全部通过。
+
+SRMP 同机 A/B 基准：`python benchmarks/native_benchmark.py --methods srmp srmp_general --sizes 1000 10000 100000 --repeats 3 --output benchmark.json`。两条路径使用相同输入、原生求解器、编译器与机器；分别测量批量成对入口与旧逐因子入口，报告 SRMP_COMPARISON（能量一致、速度比和峰值进程 RSS）。默认 CI 性能矩阵自动包含两条路径。结果以实际日志为准，不以跨 runner 的时间直接宣称加速。
