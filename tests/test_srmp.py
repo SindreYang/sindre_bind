@@ -36,3 +36,30 @@ def test_disconnected_higher_order_factors(seed):
     assert r.energy==pytest.approx(energy(r.labels))
     assert r.energy==pytest.approx(optimum,abs=1e-7)
     assert r.lower_bound==pytest.approx(optimum,abs=1e-7)
+
+
+@pytest.mark.parametrize('seed',range(8))
+def test_batch_pairwise_matches_general_factors(seed):
+    rng=np.random.default_rng(seed)
+    u=rng.normal(size=(9,3))
+    edges=np.column_stack((np.arange(8),np.arange(1,9)))
+    edges[::2]=edges[::2,::-1]
+    weights=rng.uniform(-1,2,size=8)
+    p=rng.normal(size=(3,3))
+    u_before=u.copy(); e_before=edges.copy(); p_before=p.copy()
+    a=srmp.solve_pairwise(u,edges,weights,p)
+    b=srmp.solve(u,[(edge,w*p) for edge,w in zip(edges,weights)])
+    assert np.array_equal(a.labels,b.labels)
+    assert a.energy==pytest.approx(b.energy,abs=1e-8)
+    assert a.lower_bound==pytest.approx(b.lower_bound,abs=1e-8)
+    assert np.array_equal(u,u_before) and np.array_equal(edges,e_before) and np.array_equal(p,p_before)
+
+
+def test_batch_pairwise_empty_and_invalid_indices():
+    r=srmp.solve_pairwise([[1.,0.],[0.,2.]],np.empty((0,2),int),np.empty(0))
+    assert r.labels.tolist()==[1,0]
+    for e in [[[0,0]],[[0,2]],[[0,2**32]]]:
+        with pytest.raises(ValueError):
+            srmp.solve_pairwise([[1.,0.],[0.,2.]],e,[1.])
+    with pytest.raises(ValueError):
+        srmp.solve_pairwise([[1.,0.],[0.,2.]],[[0,1]],[np.inf])

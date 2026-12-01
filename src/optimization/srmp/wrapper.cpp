@@ -52,4 +52,59 @@ static py::tuple solve(const Arr& unary,const std::vector<Scope>& scopes,const s
     if(!std::isfinite(bound))throw std::runtime_error("Nonfinite SRMP lower bound");
     return py::make_tuple(labels,bound);
 }
-PYBIND11_MODULE(_srmp,m){m.def("solve",&solve);}
+
+// Bulk pairwise input: avoid constructing one Python scope/table per edge.
+// The solver may update its cost buffers, so own independent mutable copies.
+static py::tuple solve_pairwise(const Arr& unary,const Scope& edges,const Arr& weights,const Arr& pairwise,int iterations,double tolerance){
+    if(unary.ndim()!=2||unary.shape(0)<1||unary.shape(0)>10000000||unary.shape(1)<2||unary.shape(1)>4096||
+       edges.ndim()!=2||edges.shape(1)!=2||weights.ndim()!=1||weights.size()!=edges.shape(0)||
+       pairwise.ndim()!=2||pairwise.shape(0)!=unary.shape(1)||pairwise.shape(1)!=unary.shape(1)||
+       iterations<1||!std::isfinite(tolerance)||tolerance<0)
+        throw std::invalid_argument("Invalid SRMP pairwise input");
+    const int n=static_cast<int>(unary.shape(0)),k=static_cast<int>(unary.shape(1));
+    const size_t m=static_cast<size_t>(edges.shape(0)),kk=static_cast<size_t>(k)*k;
+    if(unary.size()>20000000||m>(20000000-static_cast<size_t>(unary.size()))/kk)
+        throw std::overflow_error("SRMP dense factor budget exceeded");
+    auto valid=[](double x){return std::isfinite(x)&&std::abs(x)<=1e100;};
+    std::vector<double> values(unary.data(),unary.data()+unary.size());
+    for(double x:values)if(!valid(x))throw std::invalid_argument("Invalid SRMP unary cost");
+    std::vector<int> es(edges.data(),edges.data()+edges.size());
+    std::vector<double> tables(m*kk);
+    for(size_t i=0;i<m;++i){
+        const int a=es[2*i],b=es[2*i+1];
+        if(a<0||a>=n||b<0||b>=n||a==b)throw std::invalid_argument("Invalid SRMP edge indices");
+        for(size_t j=0;j<kk;++j){
+            const double x=weights.data()[i]*pairwise.data()[j];
+            if(!valid(x))throw std::invalid_argument("Invalid SRMP weighted cost");
+            tables[i*kk+j]=x;
+        }
+    }
+    py::array_t<int> labels(n);
+    auto* result=labels.mutable_data();
+    double bound=0;
+    {
+        py::gil_scoped_release release;
+        if(m==0){
+            for(int i=0;i<n;++i){
+                auto row=values.data()+static_cast<size_t>(i)*k;
+                result[i]=static_cast<int>(std::min_element(row,row+k)-row);
+                bound+=row[result[i]];
+            }
+        }else{
+            Energy energy(n);
+            for(int i=0;i<n;++i)energy.AddNode(k,values.data()+static_cast<size_t>(i)*k);
+            for(size_t i=0;i<m;++i)energy.AddFactor(2,es.data()+2*i,tables.data()+i*kk);
+            Energy::Options opts;opts.method=Energy::Options::SRMP;opts.iter_max=iterations;opts.eps=tolerance;
+            opts.verbose=false;opts.print_times=false;opts.compute_solution_period=1;
+            bound=energy.Solve(opts);
+            for(int i=0;i<n;++i){
+                result[i]=energy.GetSolution(i);
+                if(result[i]<0||result[i]>=k)throw std::runtime_error("Invalid SRMP solution");
+            }
+        }
+    }
+    if(!std::isfinite(bound))throw std::runtime_error("Nonfinite SRMP lower bound");
+    return py::make_tuple(labels,bound);
+}
+PYBIND11_MODULE(_srmp,m){m.def("solve",&solve);m.def("solve_pairwise",&solve_pairwise);}
+

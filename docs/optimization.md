@@ -77,3 +77,6 @@ SRMP 安全复核（CI #46696725606）：UBSan 发现 InitSRMP 将排序编号�
 RegionPushRelabel 安全复核（CI #46697244718）：三维网格的预计算邻接位掩码被误当作位索引，导致移位 32 位的未定义行为。修复为直接合并掩码，增加三维跨块、非等边网格回归。SRMP 与 TouchExpand 已通过该轮 sanitizer 对应测试；全套仍需复验。
 
 CI #46699813295 的 GCO、TRW-S、QPBO、LSA-TR、SRMP、TouchExpand、RegionPushRelabel 全部现有测试已通过 Clang ASan/UBSan（未启用 leak 检测）。新增独立 MSVC/GCC 优化模块测试和跨分页随机有向网格与 QPBO 精确下界对照；完整 Windows wheel 验收仍保留，MeshFix 不在此 PR 改动范围内。新增 100000 请求规模的性能基准，结果须以新一轮 CI 为准。
+
+### SRMP 批量成对图接口
+成对图使用连续 NumPy 数组一次性传入原生模块，不再为每条边构造 Python scope/table 对象。原生端保留独立可写代价缓冲，使用原版 Energy::AddFactor 与 Solve；高阶因子接口保持不变。新增与原通用因子入口的随机有向、非对称及有符号代价对照。十万节点链式图上一版 Clang 18 中位数 1024.40 ms（CI #46700323609），新版本性能提升须经基准复测，同一机器对比为准。
