@@ -33,7 +33,7 @@ The maxflow part of this software is covered by a special copyright and a specia
 #ifndef TOUCHEXPAND_H
 #define TOUCHEXPAND_H
 
-#include "maxflow\graph.h"
+#include "maxflow/graph.h"
 #include <memory.h>
 #include <stdio.h>
 
@@ -212,7 +212,7 @@ inline void TouchExpand::AddToStack(int pos[])
 		stack = new DilationSeed[2*stackLimit];
 		memcpy(stack, oldStack, sizeof(DilationSeed)*stackSize);
 		stackLimit *= 2;
-		delete oldStack;		
+		delete[] oldStack;		
 	}
 	for(int j = 0; j < 3; j++)
 		stack[stackSize].pos[j] = pos[j];

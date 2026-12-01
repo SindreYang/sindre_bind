@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -110,7 +111,7 @@ void PairwiseDualFactorType::ComputePartialReparameterization(Energy::NonSinglet
 {
 	// this function should never be called since incoming edges are not allowed (as specified in PrepareFactor())
 	printf("Error: ComputePartialReparameterization() should not be called for this type. (Trying to save non-standard factor?");
-	exit(1);
+	throw std::runtime_error("SRMP upstream error");
 }
 
 

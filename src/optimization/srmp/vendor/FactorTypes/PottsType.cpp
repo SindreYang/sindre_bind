@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -33,7 +34,7 @@ void PottsFactorType::InitFactor(Energy::NonSingletonFactor* A, double* user_dat
 	if (A->arity != 2 || A->nodes[0]->K != A->nodes[1]->K || *user_data < 0)
 	{
 		printf("Incorrect argument to PottsFactorType\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	A->data = (double*) buf.Alloc(sizeof(double));
 	*A->data = *user_data;
@@ -60,7 +61,7 @@ void PottsFactorType::ComputePartialReparameterization(Energy::NonSingletonFacto
 {
 	// this function should never be called since incoming edges are not allowed (as specified in PrepareFactor())
 	printf("Error: ComputePartialReparameterization() should not be called for this type. (Trying to save non-standard factor?");
-	exit(1);
+	throw std::runtime_error("SRMP upstream error");
 }
 
 

@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -160,7 +161,7 @@ double Energy::InitSRMP(Sequence& seq, Options& options)
 		delta_forward = (int)(options.TRWS_weighting*delta_forward);
 		w = w_forward_out + w_forward_in + delta_forward;
 		A->weight_forward = (unsigned)w;
-		if ((int)A->weight_forward != w) { printf("Error: capacity of Factor::weight_forward is not enough!\n"); exit(1); }
+		if ((int)A->weight_forward != w) { printf("Error: capacity of Factor::weight_forward is not enough!\n"); throw std::runtime_error("SRMP upstream error"); }
 
 		// similarly for backward
 
@@ -169,7 +170,7 @@ double Energy::InitSRMP(Sequence& seq, Options& options)
 		delta_backward = (int)(options.TRWS_weighting*delta_backward);
 		w = w_backward_out + delta_backward + w_backward_in;
 		A->weight_backward = (unsigned)w;
-		if ((int)A->weight_backward != w) { printf("Error: capacity of Factor::weight_backward is not enough!\n"); exit(1); }
+		if ((int)A->weight_backward != w) { printf("Error: capacity of Factor::weight_backward is not enough!\n"); throw std::runtime_error("SRMP upstream error"); }
 
 		/////////
 
@@ -370,7 +371,7 @@ double Energy::Solve(Options& options)
 		else
 		{
 			printf("Unknown method\n");
-			exit(1);
+			throw std::runtime_error("SRMP upstream error");
 		}
 		printf("  iter_max=%d\n", options.iter_max);
 		printf("  time_max=%.3f secs\n", options.time_max);

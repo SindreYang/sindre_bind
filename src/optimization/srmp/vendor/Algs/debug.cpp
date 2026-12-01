@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -95,7 +96,7 @@ void Energy::TestComputePartialReparameterization(NonSingletonFactor* A, double*
 		if (fabs(theta[k] - theta_test[k]) > 1e-6)
 		{
 			printf("Incorrect output in ComputePartialReparameterization()\n");
-			exit(1);
+			throw std::runtime_error("SRMP upstream error");
 		}
 	}
 
@@ -146,14 +147,14 @@ double Energy::TestSendMessage(Edge* e)
 	if (fabs(delta - delta_test) > 1e-6)
 	{
 		printf("Incorrect output in SendMessage()\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	for (k=0; k<e->B->K; k++)
 	{
 		if (fabs(e->m[k] - m_old[k]) > 1e-6)
 		{
 			printf("Incorrect output in SendMessage()\n");
-			exit(1);
+			throw std::runtime_error("SRMP upstream error");
 		}
 	}
 
@@ -212,7 +213,7 @@ void Energy::TestSendRestrictedMessage(Edge* e)
 		if (fabs(e->m[k] - (m_old[k] + delta)) > 1e-6)
 		{
 			printf("Incorrect output in SendRestrictedMessage()\n");
-			exit(1);
+			throw std::runtime_error("SRMP upstream error");
 		}
 	}
 
@@ -285,7 +286,7 @@ double Energy::TestSendMPLPMessages(NonSingletonFactor* A, bool set_solution)
 	if (fabs(delta - delta_test) > 1e-6)
 	{
 		printf("Incorrect output in SendMPLPMessages() [delta]\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	int k;
 	buf_size = A->K;
@@ -296,7 +297,7 @@ double Energy::TestSendMPLPMessages(NonSingletonFactor* A, bool set_solution)
 			if (fabs(A->rep[k] - costs[k+buf_size]) > 1e-6)
 			{
 				printf("Incorrect output in SendMPLPMessages() [A->rep]\n");
-				exit(1);
+				throw std::runtime_error("SRMP upstream error");
 			}
 		}
 	}
@@ -308,7 +309,7 @@ double Energy::TestSendMPLPMessages(NonSingletonFactor* A, bool set_solution)
 			if (fabs(e->B->rep[k] - costs[k+buf_size]) > 1e-6)
 			{
 				printf("Incorrect output in SendMPLPMessages() [e->B->rep]\n");
-				exit(1);
+				throw std::runtime_error("SRMP upstream error");
 			}
 		}
 		buf_size += e->B->K;

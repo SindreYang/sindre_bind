@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -112,7 +113,7 @@ void Energy::SetMinimalEdges()
 	if (edges)
 	{
 		printf("SetMinimalEdges() cannot be called: edges already exist\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	AllocateEdges();
 
@@ -426,7 +427,7 @@ void Energy::MoveCostsToOuterFactors()
 	if (edges)
 	{
 		printf("MoveCostsToOuterFactors() cannot be called: edges already exist\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	AllocateEdges();
 
@@ -616,7 +617,7 @@ void Energy::SetFullEdges(int method)
 	if (edges)
 	{
 		printf("SetFullEdges() cannot be called: edges already exist\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 
 	if (method > 0) MoveCostsToOuterFactors();

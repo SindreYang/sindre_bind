@@ -35,6 +35,13 @@ class GraphCut:
 
     def solve(self, method='gco', *, algorithm=None, n_iter=-1,
               init_labels=None, down_weight_factor=None, tolerance=None):
+        if method == 'srmp':
+            if algorithm not in (None, 'srmp') or init_labels is not None or down_weight_factor is not None:
+                raise ValueError('SRMP does not support GCO options')
+            from . import srmp
+            return srmp.solve_pairwise(self.unary_cost, self.edges, self.edge_weights,
+                self.pairwise_cost, max_iterations=100 if n_iter==-1 else n_iter,
+                tolerance=1e-8 if tolerance is None else tolerance)
         if method == 'lsa_tr':
             if algorithm not in (None,'lsa_tr') or down_weight_factor is not None:
                 raise ValueError('LSA-TR does not support GCO options')
@@ -55,7 +62,7 @@ class GraphCut:
                               self.pairwise_cost, max_iterations=100 if n_iter == -1 else n_iter,
                               tolerance=1e-8 if tolerance is None else tolerance)
         if method != 'gco':
-            raise ValueError(f'Unsupported solver: {method!r}. Available: gco, trws, qpbo, lsa_tr')
+            raise ValueError(f'Unsupported solver: {method!r}. Available: gco, trws, qpbo, lsa_tr, srmp')
         if tolerance is not None:
             raise ValueError('GCO does not support tolerance')
         algorithm = 'expansion' if algorithm is None else algorithm

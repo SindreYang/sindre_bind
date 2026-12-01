@@ -21,3 +21,13 @@ option(SINDRE_BUILD_REGION_PUSH_RELABEL "Build experimental out-of-core grid sol
 if(SINDRE_BUILD_REGION_PUSH_RELABEL)
   add_subdirectory(region_push_relabel)
 endif()
+
+option(SINDRE_BUILD_SRMP "Build SRMP high-order research optimizer" ON)
+if(SINDRE_BUILD_SRMP)
+  add_subdirectory(srmp)
+endif()
+
+option(SINDRE_BUILD_TOUCH_EXPAND "Build TouchExpand narrow-band grid research optimizer" ON)
+if(SINDRE_BUILD_TOUCH_EXPAND)
+  add_subdirectory(touch_expand)
+endif()

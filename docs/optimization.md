@@ -6,20 +6,13 @@
 
 - GCO: 二值/多标签、成对能量、alpha-expansion 与 alpha-beta swap。
 - TRW-S: 一般成对能量、非度量/非对称代价、原始浮点代价和能量下界。
-- GraphCut: 成对离散优化公共入口，支持 gco、trws、qpbo 和 lsa_tr 后端。
+- GraphCut: 成对离散优化公共入口，支持 gco、trws、qpbo、lsa_tr 和 srmp 后端。
 - OptimizationResult: labels、原始目标能量、耗时；无法提供的指标返回 None。
 - 原有 sindre_bind.gco 兼容路径指向同一个 Python 包及原生扩展。
 
-## 候选（未接入，不作为已支持功能）
+## 上游来源与使用范围
 
-| 求解器 | 能力 | 上游 |
-| --- | --- | --- |
-| SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
-| TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
-
-优先评估 SRMP；QPBO 先比较现有 thinqpbo。
-成熟 Python 替代品已覆盖的算法不重复封装，除非能够证明独特功能或性能优势。
-研究用途不等于无限制再分发；保留版权与许可并确认上游源码的分发条件。
+所有七个研究后端已提交源码及独立封装；以 CI 和真实数据验证为准。研究用途不等于无限制再分发，保留原版权和许可。
 
 ## 接入门槛
 
@@ -64,3 +57,15 @@ GraphCut 支持 method='qpbo'，仅限二值问题。构建选项 SINDRE_BUILD_Q
 默认构建关闭，需 Boost thread/system；`pip install . -Ccmake.define.SINDRE_BUILD_REGION_PUSH_RELABEL=ON`。
 目前单 worker，避免旧代码多线程异常跨线程传播；跨平台和多线程仍待验证。
 独立 solve 接口返回 source=0、sink=1，并核对 cut/flow 一致性。
+
+## SRMP
+官方 v1.02 高阶离散能量求解器。使用 `srmp.solve(unary, [(indices, table), ...])`；
+各节点目前共享 K 个标签，表轴顺序与 indices 一致。返回原能量和下界。
+GraphCut 也支持 method='srmp' 的成对问题。密集高阶表有内存限制。
+
+## TouchExpand
+官方 3D 窄带图割源码及其配套 maxflow。研究用途。
+`touch_expand.solve(tlinks, smoothness=1, initial=None, neighborhood=6, full=False)`。
+(z,y,x) 整数体素，正 terminal cost 偏向 source=1，负值偏向 sink=0。
+可提供粗分割；默认 unary 符号初始化。full=True 为全图对照。
+返回原始非负 cut 能量及活跃节点数，不把窄带内部 flow 当成完整能量下界。

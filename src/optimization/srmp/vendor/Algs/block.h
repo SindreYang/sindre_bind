@@ -1,3 +1,4 @@
+#include <stdexcept>
 /* block.h */
 /* Copyright Vladimir Kolmogorov vnk@ist.ac.at */
 /* Last modified May 2013 */
@@ -123,7 +124,7 @@ public:
 			else
 			{
 				block *next = (block *) new char [sizeof(block) + (block_size-1)*sizeof(Type)];
-				if (!next) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+				if (!next) { if (error_function) (*error_function)("Not enough memory!"); throw std::runtime_error("SRMP upstream error"); }
 				if (last) last -> next = next;
 				else first = next;
 				last = next;
@@ -249,7 +250,7 @@ public:
 		{
 			block *next = first;
 			first = (block *) new char [sizeof(block) + (block_size-1)*sizeof(block_item)];
-			if (!first) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+			if (!first) { if (error_function) (*error_function)("Not enough memory!"); throw std::runtime_error("SRMP upstream error"); }
 			first_free = & (first -> data[0] );
 			for (item=first_free; item<first_free+block_size-1; item++)
 				item -> next_free = item + 1;
@@ -312,7 +313,7 @@ public:
 		size_max = (int)(1.2*size_max) + size;
 		if (buf) free(buf);
 		buf = (char*)malloc(size_max);
-		if (!buf) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+		if (!buf) { if (error_function) (*error_function)("Not enough memory!"); throw std::runtime_error("SRMP upstream error"); }
 		return buf;
 	}
 	void* Realloc(int size)
@@ -321,7 +322,7 @@ public:
 		size_max = (int)(1.2*size_max) + size;
 		if (buf) buf = (char*)realloc(buf, size_max);
 		else     buf = (char*)malloc(size_max);
-		if (!buf) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+		if (!buf) { if (error_function) (*error_function)("Not enough memory!"); throw std::runtime_error("SRMP upstream error"); }
 		return buf;
 	}
 
@@ -357,11 +358,13 @@ public:
 
 	void* Alloc(int size)
 	{
+		if (size < 0 || size > 1000000000) throw std::overflow_error("SRMP buffer too large");
+		size = (size + 7) & ~7;
 		if (!buf_first || buf_first->size+size>buf_first->size_max)
 		{
 			int size_max = 2*size + default_size;
 			Buf* b = (Buf*)(new char[sizeof(Buf)+size_max]);
-			if (!b) { if (error_function) (*error_function)("Not enough memory!"); exit(1); }
+			if (!b) { if (error_function) (*error_function)("Not enough memory!"); throw std::runtime_error("SRMP upstream error"); }
 			b->next = buf_first;
 			buf_first = b;
 			b->size = 0;

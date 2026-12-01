@@ -30,13 +30,15 @@ The maxflow part of this software is covered by a special copyright and a specia
 
 
 #include "TouchExpand.h"
+#include <algorithm>
+#include <stdexcept>
 #include <math.h>
 #include <stdio.h>
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 
-void ErrorFunction(char *mes) {
-	throw mes;
+void ErrorFunction(const char *mes) {
+	throw std::runtime_error(mes);
 }
 
 TouchExpand::TouchExpand(int dimensions[], NEIGHBORHOOD neigh, 
@@ -51,7 +53,7 @@ TouchExpand::TouchExpand(int dimensions[], NEIGHBORHOOD neigh,
 	index = new Graph::node_id[gridSize];
 
 
-	if(!index) throw "Not enough memory for index grid allocation!";
+	if(!index) throw std::runtime_error("Not enough memory for index grid allocation!");
 
 	//initializing neighborhood system
 	nNeighbors = 0;
@@ -121,12 +123,12 @@ TouchExpand::TouchExpand(int dimensions[], NEIGHBORHOOD neigh,
  	int nodeEstimate = 10*(dims[0]*dims[1]+dims[1]*dims[2]+dims[2]*dims[1]);
 	int arcEstimate = nodeEstimate*nNeighbors/2;
 	graph = new Graph(ErrorFunction);
-	if(!graph) throw "Not enough memory for graph allocation";
+	if(!graph) throw std::runtime_error("Not enough memory for graph allocation");
 
 	//allocating stack
 	stackLimit = 4*(dims[0]*dims[1]+dims[1]*dims[2]+dims[2]*dims[1]);
 	stack = new DilationSeed[stackLimit];
-	if(!stack) throw "Not enough memory for stack allocation!";
+	if(!stack) throw std::runtime_error("Not enough memory for stack allocation!");
 
 	stackSize = 0;
 
@@ -151,8 +153,8 @@ TouchExpand::TouchExpand(int dimensions[], NEIGHBORHOOD neigh,
 TouchExpand::~TouchExpand()
 {
 	if(graph) delete graph;
-	if(stack) delete stack;
-	delete index;
+	if(stack) delete[] stack;
+	delete[] index;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -189,7 +191,7 @@ void TouchExpand::ActivateNode(int pos[], bool dilate)
 				reverseEdgeWeight = coeff_type(edgeLengthsInv[i]*double(nlinks[ADR(neighPos)]));
 			}
 			else {
-				edgeWeight = coeff_type(edgeLengthsInv[i]*globalSmoothness);
+				edgeWeight = Graph::captype(edgeLengthsInv[i]*globalSmoothness);
 				reverseEdgeWeight = coeff_type(edgeLengthsInv[i]*globalSmoothness);
 			}
 			graph->add_edge(thisNode, neighbor, edgeWeight, reverseEdgeWeight);
@@ -200,10 +202,10 @@ void TouchExpand::ActivateNode(int pos[], bool dilate)
 			{
 				DilationSeed *oldStack = stack;
 				stack = new DilationSeed[2*stackLimit];
-				if(!stack) throw "Not enough memory for stack allocation!";
+				if(!stack) throw std::runtime_error("Not enough memory for stack allocation!");
 				memcpy(stack, oldStack, sizeof(DilationSeed)*stackSize);
 				stackLimit *= 2;
-				delete oldStack;		
+				delete[] oldStack;		
 			}
 			for(j = 0; j < 3; j++)
 				stack[stackSize].pos[j] = neighPos[j];
@@ -485,7 +487,7 @@ void TouchExpand::InitializeCoarseToFine(int nSteps, bool conservative, FILE *ec
 		{
 			nlinksSmall = DownsampleArray<coeff_type>(dims, nlinks, dimsSmall, 1 << i, coeff_type_min, coeff_type_max);
 			for(int j = 0; j < dimsSmall[0]*dimsSmall[1]*dimsSmall[2]; j++)
-				nlinksSmall[j] = __max(nlinksSmall[j]/(1 << i), 1);
+				nlinksSmall[j] = std::max(nlinksSmall[j]/(1 << i), 1);
 		}
 		else	nlinksSmall = NULL;
 
@@ -519,5 +521,5 @@ void TouchExpand::InitializeCoarseToFine(int nSteps, bool conservative, FILE *ec
 		InitializeSegm(prevDims, prevSegm);
 	else
 		InitializeBand(prevDims, prevSegm);
-	delete prevSegm;
+	delete[] prevSegm;
 }

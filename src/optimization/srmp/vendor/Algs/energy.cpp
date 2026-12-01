@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -274,7 +275,7 @@ void Energy::AddTriplet(NodeId _i, NodeId _j, NodeId _k, bool add_all_edges)
 	if (_i<0 || _j<0 || _k<0 || _i>=node_num || _j>=node_num || _k>=node_num || _i==_j || _i==_k || _j==_k)
 	{
 		printf("Incorrect arguments to AddTriplet()\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 
 	int r;
@@ -618,7 +619,7 @@ void Energy::SaveUAI(char* filename, bool sort_factors, bool save_reparameteriza
 	///////////////////////////////////////////////////////////
 
 	FILE* fp = fopen(filename, "w");
-	if (!fp) { printf("Can't open %s for writing\n", filename); exit(1); }
+	if (!fp) { printf("Can't open %s for writing\n", filename); throw std::runtime_error("SRMP upstream error"); }
 
 	fprintf(fp, "MARKOV\n");
 	fprintf(fp, "%d\n", node_num);

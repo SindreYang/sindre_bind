@@ -1,3 +1,4 @@
+#include <stdexcept>
 /*
     This file is part of SRMP software.
 
@@ -37,7 +38,7 @@ void SharedPairwiseFactorType::InitFactor(Energy::NonSingletonFactor* A, double*
 	if (A->arity != 2 || A->nodes[0]->K != K1 || A->nodes[1]->K != K2 || *user_data <= 0)
 	{
 		printf("Incorrect argument to SharedPairwiseFactorType\n");
-		exit(1);
+		throw std::runtime_error("SRMP upstream error");
 	}
 	A->data = (double*) buf.Alloc(sizeof(double));
 	*A->data = *user_data;
@@ -225,6 +226,6 @@ void SharedPairwiseFactorType::SendRestrictedMessage(Energy::Edge* e)
 double SharedPairwiseFactorType::SendMPLPMessages(Energy::NonSingletonFactor* A, bool set_solution)
 {
 	printf("SharedPairwiseFactorType::SendMPLPMessages() is not implemented\n");
-	exit(1);
+	throw std::runtime_error("SRMP upstream error");
 	return 0;
 }
