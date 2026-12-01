@@ -68,3 +68,40 @@ def test_known_color_and_seams():
     out,flags=mi.inpaint_texture(t,m,V,UV,f,uv_faces)
     np.testing.assert_array_equal(out[m>0],t[m>0])
     assert np.all(flags[m>0]==255)
+
+def test_labels_preserve_int64_and_ties():
+    v=np.array([[-1,0,0],[1,0,0],[0,0,0],[5,5,5]],np.float32)
+    labels=np.array([2**60+3,2**60+1,0,0],np.int64)
+    out,status=mi.inpaint_labels(v,F,labels,[1,1,0,0])
+    np.testing.assert_array_equal(out,[2**60+3,2**60+1,2**60+1,-1])
+    np.testing.assert_array_equal(status,[1,1,2,0])
+
+def test_face_attributes_shared_edge():
+    v=np.array([[0,0,0],[1,0,0],[0,1,0],[1,1,0],[2,0,0],[2,1,0]],np.float32)
+    f=np.array([[0,1,2],[1,3,2],[1,4,5]],np.int64)
+    a,status=mi.inpaint_face_attributes(v,f,[3,9,8],[1,0,0])
+    np.testing.assert_allclose(a,[3,3,0])
+    np.testing.assert_array_equal(status,[1,2,0])
+    labels,status=mi.inpaint_labels(v,f,[9,4,5],[1,0,0],domain="face")
+    np.testing.assert_array_equal(labels,[9,9,-1])
+
+def test_nonmanifold_face_adjacency():
+    v=np.array([[0,0,0],[1,0,0],[0,1,0],[0,0,1],[0,-1,0]],np.float32)
+    f=np.array([[0,1,2],[0,1,3],[0,1,4]],np.int64)
+    a,status=mi.inpaint_face_attributes(v,f,[0,7,0],[0,1,0])
+    np.testing.assert_allclose(a,7)
+    np.testing.assert_array_equal(status,[2,1,2])
+
+def test_probabilities_normalize():
+    p=np.array([[2,6],[np.nan,np.nan],[8,0],[0,0]],np.float32)
+    out,status=mi.inpaint_probabilities(V,F,p,[1,0,1,0])
+    np.testing.assert_allclose(out[[0,2]],[[.25,.75],[1,0]])
+    np.testing.assert_allclose(out[:3].sum(axis=1),1,atol=1e-7)
+    np.testing.assert_array_equal(out[3],[0,0])
+    np.testing.assert_array_equal(status,[1,2,1,0])
+
+def test_invalid_domains():
+    with pytest.raises(ValueError): mi.inpaint_face_attributes(V,[[0,1,4]],[1],[1])
+    with pytest.raises(ValueError): mi.inpaint_labels(V,F,[1.,2.,3.,4.],[1,0,0,0])
+    with pytest.raises(ValueError): mi.inpaint_labels(V,F,[1,2,3,4],[1,0,0,0],domain="invalid")
+    with pytest.raises(ValueError): mi.inpaint_probabilities(V,F,np.zeros((4,2)),[1,0,0,0])
