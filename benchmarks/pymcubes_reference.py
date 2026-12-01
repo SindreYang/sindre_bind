@@ -8,6 +8,10 @@ import numpy as np
 from sindre_bind import pymcubes as native
 
 def compare(volume,level):
+    # The upstream 0.1.6 Cython wrapper accepts a C float, while our
+    # native API deliberately accepts double. Compare exactly the same
+    # representable isovalue without weakening the vertex tolerance.
+    level = float(np.float32(level))
     ref_v,ref_f=upstream.marching_cubes(volume,level)
     v,f=native.marching_cubes(volume,level)
     np.testing.assert_array_equal(f,ref_f)
