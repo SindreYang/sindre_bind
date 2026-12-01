@@ -19,6 +19,8 @@ py::tuple extract(py::array_t<T, py::array::c_style | py::array::forcecast> inpu
     std::vector<T> field;
     field.reserve(static_cast<size_t>(input.size()));
     const T* p = input.data();
+    if (reinterpret_cast<std::uintptr_t>(p) % alignof(T))
+        throw py::value_error("unaligned native volume; use the public wrapper");
     for (py::ssize_t i = 0; i < input.size(); ++i) {
         const T v = p[i];
         if (!std::isfinite(v)) throw py::value_error("volume must contain finite values");
