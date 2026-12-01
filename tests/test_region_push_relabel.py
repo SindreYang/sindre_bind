@@ -28,3 +28,14 @@ def test_multiple_blocks():
     r=region_push_relabel.solve(source,sink,weights)
     assert r.energy==0
     assert np.all(r.labels==1)
+
+
+@pytest.mark.parametrize('shape',[(9,9,9),(2,9,17),(17,2,9)])
+def test_multiblock_3d_boundary_masks(shape):
+    rng=np.random.default_rng(19)
+    target=rng.integers(0,2,size=shape,dtype=np.int64)
+    source=(1-target)*30; sink=target*30
+    weights=[np.ones(tuple(s-(j==a) for j,s in enumerate(shape)),dtype=np.int64) for a in range(3)]
+    r=region_push_relabel.solve(source,sink,weights)
+    assert np.array_equal(r.labels,target)
+    assert r.energy==sum(np.count_nonzero(np.diff(target,axis=a)) for a in range(3))

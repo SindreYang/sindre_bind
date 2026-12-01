@@ -342,7 +342,8 @@ void RegionPushRelabel<CapType, FlowType, A0, A1, A2, A3, A4, A5, A6>::update_re
 					for (size_t be = 0; be < layout->block_edge_count; be++)
 					{
 						if (block_mask & (1 << be))
-							worker.boundary_mask[region_index][c][l] |= 1 << node_mask[be];
+							// Layout::get_node_edge_mask returns a precomputed bit mask, not an index.
+							worker.boundary_mask[region_index][c][l] |= node_mask[be];
 					}
 				}
 			}
