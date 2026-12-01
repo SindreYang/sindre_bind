@@ -11,6 +11,8 @@ with tarfile.open(archives[0]) as archive:
                or '/.pytest_cache/' in n or '/__pycache__/' in n]
     required = ['src/optimization/gco/wrapper.cpp', 'src/optimization/gco/src/GCoptimization.h',
                 'src/optimization/trws/vendor/MRFEnergy.h', 'src/optimization/trws/vendor/LICENSE.TXT',
+                'src/optimization/qpbo/vendor/QPBO.h', 'src/optimization/qpbo/vendor/GPL.TXT',
+                'src/optimization/qpbo/wrapper.cpp', 'src/optimization/lsa_tr/wrapper.cpp',
                 'src/optimization/trws/wrapper.cpp', 'src/optimization/CMakeLists.txt', 'python/sindre_bind/optimization/pairwise.py', 'src/meshfix/wrapper.cpp',
                 'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py']
     if invalid or any(not any(n.endswith('/' + p) for n in names) for p in required):

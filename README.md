@@ -98,13 +98,15 @@ print(result.labels, result.energy, result.elapsed_time)
 ```
 
 旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
-现支持 GCO 与 TRW-S；其他求解器不接受未实现的方法名，也不会自动回退。
+现支持 GCO、TRW-S、QPBO 与 LSA-TR；其他求解器不接受未实现的方法名，也不会自动回退。
 TRW-S 支持非度量和非对称成对代价，直接使用浮点代价并返回能量下界：
 
 ```python
 result = GraphCut(unary, edges, weights, smooth).solve(method='trws', n_iter=100)
 print(result.labels, result.energy, result.lower_bound)
 ```
+
+QPBO 未确定标签为 -1，部分解的 energy 为 None；LSA-TR 支持完整二值近似解与初始标签。
 
 结果能量按原始输入计算；未提供的下界、迭代次数和收敛状态为 `None`。
 详见 [优化算法架构与候选](docs/optimization.md)。

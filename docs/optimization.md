@@ -6,7 +6,7 @@
 
 - GCO: 二值/多标签、成对能量、alpha-expansion 与 alpha-beta swap。
 - TRW-S: 一般成对能量、非度量/非对称代价、原始浮点代价和能量下界。
-- GraphCut: 成对离散优化公共入口，支持 gco、trws 和 qpbo 后端。
+- GraphCut: 成对离散优化公共入口，支持 gco、trws、qpbo 和 lsa_tr 后端。
 - OptimizationResult: labels、原始目标能量、耗时；无法提供的指标返回 None。
 - 原有 sindre_bind.gco 兼容路径指向同一个 Python 包及原生扩展。
 
@@ -15,11 +15,10 @@
 | 求解器 | 能力 | 上游 |
 | --- | --- | --- |
 | SRMP | 高阶因子能量优化 | https://pub.ista.ac.at/~vnk/software.html |
-| LSA-TR | 非子模二值能量近似优化 | https://vision.cs.uwaterloo.ca/code/ |
 | RegionPushRelabel | 大规模规则网格最大流 | https://vision.cs.uwaterloo.ca/code/ |
 | TouchExpand | 特定问题的窄带图割 | https://vision.cs.uwaterloo.ca/code/ |
 
-优先评估 SRMP、LSA-TR；QPBO 先比较现有 thinqpbo。
+优先评估 SRMP；QPBO 先比较现有 thinqpbo。
 成熟 Python 替代品已覆盖的算法不重复封装，除非能够证明独特功能或性能优势。
 研究用途不等于无限制再分发；保留版权与许可并确认上游源码的分发条件。
 
@@ -55,3 +54,8 @@ print(result.labels, result.energy, result.lower_bound)
 原生 roof-duality 二值优化，支持每条边的 2x2 矩阵，保留 -1 未确定标签。
 qpbo.solve(unary, edges, weights, pairwise, weak=True) 返回 QPBOResult，部分解的 energy 为 None。
 GraphCut 支持 method='qpbo'，仅限二值问题。构建选项 SINDRE_BUILD_QPBO。
+
+## LSA-TR
+独立按论文第 2.1 节实现 Hamming 信赖域变体（非 MATLAB 源码直接绑定）。
+保留子模项，对超模项局部线性化，使用 QPBO 求解子问题，只接受原始能量下降的候选。
+支持完整二值解和初始标签，不保证非子模问题的全局最优。构建选项 SINDRE_BUILD_LSA_TR。
