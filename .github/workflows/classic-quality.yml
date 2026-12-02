@@ -2,7 +2,7 @@
 name: Classic performance and leak validation
 on:
   push:
-    branches: [fix/classic-perf-validation]
+    branches: [fix/classic-perf-validation, fix/classic-doc-audit]
   pull_request:
     paths:
       - 'benchmarks/classic_benchmark.py'
