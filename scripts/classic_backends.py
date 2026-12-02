@@ -619,7 +619,7 @@ def main():
             replace(p, "PyInit__elkai(void)", "PyInit__lkh(void)")
             # CPython 原生接口使用 UTF-8 文档，保留上游求解器的调用行为。
             replace(p, "solve_problem(params: str, problem: str): Solve a LKH problem.",
-                "求解内部 LKH 问题。\n\nArgs:\n    params: 求解参数文本。\n    problem: TSPLIB 问题文本。\n\nReturns:\n    一基节点路径列表。")
+                "求解内部 LKH 问题。\\n\\nArgs:\\n    params: 求解参数文本。\\n    problem: TSPLIB 问题文本。\\n\\nReturns:\\n    一基节点路径列表。")
             replace(p, '    "_lkh",\n    "",', '    "_lkh",\n    "LKH 旅行商求解原生模块。",')
             replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
         if args.stage_native and name in ("densecrf", "instant_meshes"):
