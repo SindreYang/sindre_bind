@@ -108,7 +108,7 @@ jobs:
           export LD_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py tests/test_xatlas.py tests/test_mmgs.py -vv -s
+          python -m pytest tests/test_gco.py tests/test_meshfix.py tests/test_optimization.py tests/test_trws.py tests/test_qpbo.py tests/test_lsa_tr.py tests/test_srmp.py tests/test_touch_expand.py tests/test_region_push_relabel.py tests/test_xatlas.py tests/test_mmgs.py tests/test_voxelize.py -vv -s
 
   region-grid:
     name: Optimization-only native tests (${{ matrix.os }})
