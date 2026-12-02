@@ -71,3 +71,17 @@ foreach(_backend IN ITEMS densecrf instant_meshes)
     add_subdirectory(src/${_backend})
   endif()
 endforeach()
+
+option(SINDRE_BUILD_PYMCUBES "Build CPU PyMCubes isosurface extraction" ON)
+if(SINDRE_BUILD_PYMCUBES)
+  add_subdirectory(src/pymcubes)
+endif()
+
+# Research-only Hunyuan CPU ports; review upstream terms before publishing wheels.
+option(SINDRE_BUILD_HUNYUAN_CPU "Build Hunyuan CPU research kernels" ON)
+if(SINDRE_BUILD_HUNYUAN_CPU)
+  add_subdirectory(src/hunyuan_cpu/mesh_inpaint)
+  add_subdirectory(src/hunyuan_cpu/rasterizer)
+  install(FILES src/hunyuan_cpu/LICENSE src/hunyuan_cpu/NOTICE
+          DESTINATION sindre_bind/licenses/hunyuan3d)
+endif()

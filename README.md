@@ -156,3 +156,19 @@ vertices, faces = mmgs.remesh(vertices, faces, hmin=0.05, hmax=0.5, hausd=0.02,
 ```
 
 Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/mmgs/UPSTREAM.md).
+
+## CPU 几何与属性处理（学习研究）
+
+- `pymcubes`：SDF、TSDF、占据场、离散标签的等值面提取，可选高斯及约束平滑（`pip install '.[smoothing]'`）。
+- `mesh_inpaint`：连续顶点/面属性、离散标签、概率及 UV 顶点采样补全。
+- `rasterizer`：CPU 光栅化、深度/法线/属性图、二维特征反投影、多视图融合、UV 烘焙与批处理。
+
+三者不依赖 CUDA、PyTorch 或 OpenGL；平滑外的基础功能不需要 SciPy。源码及研究使用限制见 [CPU 几何模块](docs/cpu-geometry.md)。
+
+```python
+import numpy as np
+from sindre_bind import pymcubes
+x,y,z = np.ogrid[-1:1:64j,-1:1:64j,-1:1:64j]
+vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
+    spacing=(2/63,)*3, origin=(-1.,)*3)
+```

@@ -18,7 +18,14 @@ with tarfile.open(archives[0]) as archive:
                 'src/optimization/touch_expand/vendor/maxflow/README.TXT', 'src/optimization/region_push_relabel/wrapper.cpp',
                 'src/optimization/qpbo/wrapper.cpp', 'src/optimization/lsa_tr/wrapper.cpp',
                 'src/optimization/trws/wrapper.cpp', 'src/optimization/CMakeLists.txt', 'python/sindre_bind/optimization/pairwise.py', 'src/meshfix/wrapper.cpp',
-                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py', 'src/mmgs/wrapper.cpp', 'src/mmgs/mmgpy_options.hpp', 'src/mmgs/CMakeLists.txt', 'src/mmgs/failure_paths.cmake', 'tests/test_mmgs.py']
+                'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py', 'src/mmgs/wrapper.cpp', 'src/mmgs/mmgpy_options.hpp', 'src/mmgs/CMakeLists.txt', 'src/mmgs/failure_paths.cmake', 'tests/test_mmgs.py',
+                'src/pymcubes/bindings.cpp', 'src/pymcubes/upstream/marchingcubes.h',
+                'src/pymcubes/upstream/marchingcubes.cpp', 'src/pymcubes/upstream/LICENSE',
+                'python/sindre_bind/pymcubes.py', 'python/sindre_bind/_pymcubes_smoothing.py',
+                'src/hunyuan_cpu/LICENSE', 'src/hunyuan_cpu/NOTICE',
+                'src/hunyuan_cpu/mesh_inpaint/wrapper.cpp', 'src/hunyuan_cpu/rasterizer/wrapper.cpp',
+                'python/sindre_bind/mesh_inpaint.py', 'python/sindre_bind/rasterizer.py',
+                'tests/test_pymcubes.py', 'tests/test_mesh_inpaint.py', 'tests/test_rasterizer.py']
     if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
         required += ["src/require_cxx20.hpp", "src/xatlas/core/xatlas.cpp",
                      "src/densecrf/vendor/src/densecrf.cpp",
