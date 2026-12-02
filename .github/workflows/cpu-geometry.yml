@@ -76,6 +76,8 @@ jobs:
       - if: matrix.mode == 'clang-release'
         run: python benchmarks/cpu_geometry.py --repeats 3
       - if: matrix.mode == 'clang-release'
+        run: python examples/benchmark_voxelize.py
+      - if: matrix.mode == 'clang-release'
         run: python -m pip install 'PyMCubes==0.1.6'
       - if: matrix.mode == 'clang-release'
         run: python benchmarks/pymcubes_reference.py
