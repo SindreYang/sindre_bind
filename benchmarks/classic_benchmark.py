@@ -170,7 +170,9 @@ def main():
             check.restype=ctypes.c_int
             check.argtypes=[]
             run,meta=make_case(a.child,a.size)
-            run()  # Identical warm-up and imports for baseline and workload.
+            # 两组均进行相同预热，避免首次 NumPy/Python 类型初始化污染对照。
+            for _ in range(3):
+                run()
             gc.collect()
             if not a.baseline:
                 for _ in range(a.lifecycle):
