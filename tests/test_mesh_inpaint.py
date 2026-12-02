@@ -1,7 +1,7 @@
 """CPU 几何模块功能与异常边界回归测试。"""
 import numpy as np
 import pytest
-from sindre_bind import mesh_inpaint as mi
+from sindre_bind.geometry import mesh_inpaint as mi
 
 V=np.array([[0,0,0],[1,0,0],[0,1,0],[4,4,4]],np.float32)
 F=np.array([[0,1,2]],np.int64)
@@ -72,7 +72,7 @@ def test_native_malformed_subprocess():
     import subprocess,sys
     subprocess.run([sys.executable,"-c", """
 import numpy as np
-from sindre_bind import _mesh_inpaint as m
+from sindre_bind.geometry import _mesh_inpaint as m
 v=np.zeros((3,3),np.float32)
 a=np.zeros((3,4),np.float32)
 mask=np.ones(3,np.uint8)

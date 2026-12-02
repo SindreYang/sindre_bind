@@ -3,11 +3,11 @@ import importlib.util
 import os
 import numpy as np
 import pytest
-if importlib.util.find_spec("sindre_bind._densecrf") is None:
+if importlib.util.find_spec("sindre_bind.optimization._densecrf") is None:
     if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
         raise RuntimeError("required native DenseCRF is missing")
     pytest.skip("DenseCRF sources not staged", allow_module_level=True)
-from sindre_bind.densecrf import DenseCRF
+from sindre_bind.optimization.densecrf import DenseCRF
 
 def test_densecrf():
     """验证均值场推理形状及概率归一化。"""

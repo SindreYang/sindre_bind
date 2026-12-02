@@ -3,7 +3,7 @@ import gc
 
 import numpy as np
 import pytest
-from sindre_bind import meshfix
+from sindre_bind.geometry import meshfix
 
 
 @pytest.fixture

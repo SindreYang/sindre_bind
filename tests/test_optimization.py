@@ -1,4 +1,4 @@
-"""统一优化接口及惰性加载兼容测试。"""
+"""统一优化接口及惰性加载测试。"""
 import subprocess
 import sys
 
@@ -6,26 +6,13 @@ import numpy as np
 import pytest
 
 
-@pytest.mark.parametrize('legacy_first', [True, False])
-def test_import_identity(legacy_first):
-    """验证新旧导入路径对象一致。
-    
-    Args:
-        legacy_first: 是否先导入旧路径。
-    """
-    legacy = 'sindre_bind.gco'
-    canonical = 'sindre_bind.optimization.gco'
-    first, second = (legacy, canonical) if legacy_first else (canonical, legacy)
-    subprocess.run([sys.executable, '-c', f"""
-import importlib
-a = importlib.import_module({first!r})
-b = importlib.import_module({second!r})
-assert a is b
-assert importlib.import_module({legacy + '.gco'!r}) is importlib.import_module({canonical + '.gco'!r})
-from sindre_bind.optimization import GCO
-assert GCO is a.GCO
-from sindre_bind import gco
-assert gco is a
+def test_canonical_import():
+    """验证唯一优化入口及旧路径已移除。"""
+    subprocess.run([sys.executable, '-c', """
+import importlib.util
+from sindre_bind.optimization import GCO, gco
+assert GCO is gco.GCO
+assert importlib.util.find_spec('sindre_bind.gco') is None
 """], check=True)
 
 
@@ -37,7 +24,7 @@ from sindre_bind import optimization
 assert 'sindre_bind.optimization.gco' not in sys.modules
 from sindre_bind.optimization import GraphCut
 assert 'sindre_bind.optimization.gco' not in sys.modules
-assert 'sindre_bind.meshfix' not in sys.modules
+assert 'sindre_bind.geometry.meshfix' not in sys.modules
 """], check=True)
 
 

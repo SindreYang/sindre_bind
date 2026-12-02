@@ -4,7 +4,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
-from sindre_bind import pymcubes as mc
+from sindre_bind.geometry import pymcubes as mc
 
 def test_plane_and_spacing():
     """验证平面等值面与物理坐标转换。
@@ -67,7 +67,7 @@ def test_native_bad_inputs_subprocess():
     """
     subprocess.run([sys.executable,"-c", """
 import numpy as np
-from sindre_bind._pymcubes import marching_cubes
+from sindre_bind.geometry._pymcubes import marching_cubes
 for x in (np.empty((0,3,3)), np.empty((2,2)), np.full((2,2,2),np.nan)):
     try: marching_cubes(x, 0.)
     except ValueError: pass

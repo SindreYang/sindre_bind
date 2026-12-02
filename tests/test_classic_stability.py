@@ -21,7 +21,7 @@ def worker(name, i):
         i: 固定随机种子。
     """
     if name == "densecrf":
-        from sindre_bind.densecrf import DenseCRF
+        from sindre_bind.optimization.densecrf import DenseCRF
         rng=np.random.default_rng(i)
         x=DenseCRF(128,5)
         x.set_unary(rng.random((128,5),dtype=np.float32))
@@ -30,17 +30,17 @@ def worker(name, i):
         assert q.shape==(128,5) and np.isfinite(q).all()
         np.testing.assert_allclose(q.sum(axis=1),1,atol=1e-5)
     elif name=="lkh":
-        from sindre_bind import lkh
+        from sindre_bind.optimization import lkh
         d=np.array([[0,2,3,2],[2,0,2,3],[3,2,0,2],[2,3,2,0]])
         t=lkh.solve_tsp(d,runs=1)
         assert t[0]==t[-1] and sorted(t[:-1])==list(range(4))
         assert d[t[:-1],t[1:]].sum()==8
     elif name=="xatlas":
-        from sindre_bind import xatlas
+        from sindre_bind.geometry import xatlas
         a,b,c=xatlas.parametrize(V,F)
         assert np.isfinite(c).all() and a.max()<len(V) and b.max()<len(a)
     elif name=="instant_meshes":
-        from sindre_bind.instant_meshes import remesh
+        from sindre_bind.geometry.instant_meshes import remesh
         a,b=remesh(V,F,target_vertex_count=50,posy=3,rosy=6,deterministic=True)
         assert np.isfinite(a).all() and b.min()>=0 and b.max()<len(a)
 
@@ -54,9 +54,9 @@ def defects(name):
         return
     # Each case must yield valid arrays or a normal Python exception, not crash.
     if name == "xatlas":
-        from sindre_bind import xatlas
+        from sindre_bind.geometry import xatlas
     else:
-        from sindre_bind import instant_meshes
+        from sindre_bind.geometry import instant_meshes
     v=np.vstack((V,[[0.,-1.,0.],[0.,0.,-1.]]))
     cases=[(V,F[:3]),(V,np.vstack((F,F[0]))),
            (v,np.vstack((F,[[0,1,4],[0,1,5]]))),
@@ -118,7 +118,7 @@ def test_isolated(name):
     Args:
         name: 后端名称。
     """
-    if importlib.util.find_spec("sindre_bind._"+name) is None:
+    if importlib.util.find_spec("sindre_bind."+("geometry" if name in {"xatlas", "instant_meshes"} else "optimization")+"._"+name) is None:
         if os.environ.get("SINDRE_REQUIRE_CLASSICS")=="1":
             pytest.fail("required backend is missing: "+name)
         pytest.skip("backend not staged")
