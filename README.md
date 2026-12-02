@@ -7,7 +7,7 @@ Python 与 C++ 混合工具库，提供网格修复、图割优化、CPU 几何�
 
 ## 目录结构
 
-详见 [目录结构](docs/目录结构.md)。
+详见 [目录结构](docs/目录结构.md) 与 [2.0 迁移指南](docs/2.0版本迁移.md)。
 
 ## 开发原则
 
@@ -32,7 +32,8 @@ python -m pytest tests -q
 模块独立按需导入：
 
 ```python
-from sindre_bind import crypto, meshfix, optimization, voxelize
+from sindre_bind import crypto, optimization
+from sindre_bind.geometry import meshfix, voxelize
 from sindre_bind.optimization import gco
 ```
 
@@ -51,7 +52,7 @@ python examples/quickstart.py
 
 ```python
 import numpy as np
-from sindre_bind.meshfix import MeshFix
+from sindre_bind.geometry.meshfix import MeshFix
 
 vertices = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]], dtype=float)
 faces = np.array([[0,2,1], [0,1,3], [1,2,3]], dtype=np.int64)
@@ -103,7 +104,7 @@ result = GraphCut(unary, edges, weights, smooth).solve(method="gco")
 print(result.labels, result.energy, result.elapsed_time)
 ```
 
-旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
+2.0 起唯一入口为 `sindre_bind.optimization.gco`，旧顶层导入路径已移除。
 统一成对优化接口支持 GCO、TRW-S、QPBO、LSA-TR 与 SRMP；其他求解器不接受未实现的方法名，也不会自动回退。
 TRW-S 支持非度量和非对称成对代价，直接使用浮点代价并返回能量下界：
 
@@ -149,17 +150,17 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 
 详见 [开发与发布](docs/开发与发布.md) 、[升级说明](docs/1.1版本迁移.md) 和 [MeshFix 迁移](docs/MeshFix迁移.md)。
 
-第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。
+第三方源码沿用各自文件中的许可声明，见 `src/geometry/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。
 
 ## MMGS surface remeshing
 
 ```python
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 vertices, faces = mmgs.remesh(vertices, faces, hmin=0.05, hmax=0.5, hausd=0.02,
                               feature_angle=30, anisotropic=True)
 ```
 
-Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/mmgs/UPSTREAM.md).
+Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/geometry/mmgs/UPSTREAM.md).
 
 ## CPU 几何与属性处理（学习研究）
 
@@ -171,7 +172,7 @@ Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric.
 
 ```python
 import numpy as np
-from sindre_bind import pymcubes
+from sindre_bind.geometry import pymcubes
 x,y,z = np.ogrid[-1:1:64j,-1:1:64j,-1:1:64j]
 vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
     spacing=(2/63,)*3, origin=(-1.,)*3)
@@ -183,7 +184,7 @@ vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
 
 ```python
 import numpy as np
-from sindre_bind import voxelize
+from sindre_bind.geometry import voxelize
 
 vertices = np.array([[0.1, 0.1, 0.5], [0.9, 0.1, 0.5], [0.1, 0.9, 0.5]])
 faces = np.array([[0, 1, 2]], dtype=np.int64)
@@ -192,4 +193,4 @@ indices = voxelize.voxelize_surface(
 )
 ```
 
-默认返回排序去重的稀疏体素索引；`return_dense=True` 同时返回三维 bool 占用网格。此接口只做表面体素化，不填充内部、不修复自相交，也不推断水密性。算法来源、MIT 许可和资源限制见 [体素化说明](docs/表面体素化.md) 与 `src/libvoxelize/UPSTREAM.md`。
+默认返回排序去重的稀疏体素索引；`return_dense=True` 同时返回三维 bool 占用网格。此接口只做表面体素化，不填充内部、不修复自相交，也不推断水密性。算法来源、MIT 许可和资源限制见 [体素化说明](docs/表面体素化.md) 与 `src/geometry/voxelize/UPSTREAM.md`。
