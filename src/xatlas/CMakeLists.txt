@@ -1,3 +1,4 @@
+# 构建 xatlas 原生 UV 参数化绑定。
 find_package(Threads REQUIRED)
 pybind11_add_module(_xatlas binding/module.cpp binding/atlas.cpp binding/options.cpp binding/utils.cpp core/xatlas.cpp)
 target_compile_features(_xatlas PRIVATE cxx_std_20)

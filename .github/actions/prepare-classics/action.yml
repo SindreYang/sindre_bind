@@ -1,3 +1,4 @@
+# 准备四个经典原生模块及 MMGS 固定源码。
 name: Prepare pinned classic native sources
 description: Stage the three pinned upstream source trees before building distributions.
 runs:

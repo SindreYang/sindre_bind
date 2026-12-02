@@ -1,3 +1,4 @@
+// 上游 xatlas 原生实现，保留许可及局部安全补丁。
 /*
 MIT License
 

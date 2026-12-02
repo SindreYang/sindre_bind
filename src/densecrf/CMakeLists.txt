@@ -1,3 +1,4 @@
+# 构建原始 DenseCRF 推理及 Python 适配层。
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/src/densecrf.cpp")
   message(FATAL_ERROR "Prepare pinned DenseCRF with scripts/classic_backends.py densecrf --stage-native")
 endif()

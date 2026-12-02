@@ -1,3 +1,4 @@
+// 上游 xatlas 原生接口及数据结构，保留原始许可。
 /*
 MIT License
 

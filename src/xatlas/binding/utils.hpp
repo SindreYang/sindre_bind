@@ -1,3 +1,4 @@
+// 声明 xatlas 数组校验及转换辅助接口。
 /**
  * MIT License
  * 

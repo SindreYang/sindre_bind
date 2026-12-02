@@ -1,3 +1,4 @@
+// xatlas Python 数组校验和转换辅助实现。
 /**
  * MIT License
  * 

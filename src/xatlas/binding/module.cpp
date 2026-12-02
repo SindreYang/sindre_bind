@@ -1,3 +1,4 @@
+// 导出 xatlas 原生模块及参数化接口。
 /**
  * MIT License
  * 

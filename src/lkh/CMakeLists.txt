@@ -1,3 +1,4 @@
+# 构建固定 LKH 源码及 CPython 接口。
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/SRC/LKHmain.c")
   message(FATAL_ERROR "LKH sources not staged; run scripts/classic_backends.py lkh --workspace <fresh-dir> --stage-lkh")
 endif()

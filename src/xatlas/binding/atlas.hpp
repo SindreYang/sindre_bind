@@ -1,3 +1,4 @@
+// 声明 xatlas 图集对象的 Python 包装接口。
 /**
  * MIT License
  * 
