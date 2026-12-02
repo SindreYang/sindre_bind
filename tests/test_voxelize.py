@@ -59,7 +59,7 @@ def test_empty_and_outside_inputs_return_empty():
 
 def test_degenerate_triangles_are_ignored():
     """验证零面积三角面不会产生虚假的占用体素。"""
-    vertices = np.array([[0.1, 0.1, 0.1], [0.8, 0.8, 0.8], [1.5, 1.5, 1.5]])
+    vertices = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [2.0, 2.0, 2.0]])
     indices = voxelize_surface(vertices, np.array([[0, 1, 2]], dtype=np.int64), shape=(3, 3, 3))
     assert indices.shape == (0, 3)
 

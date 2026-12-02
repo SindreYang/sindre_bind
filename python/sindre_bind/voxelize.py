@@ -17,8 +17,8 @@ def voxelize_surface(
     shape=None,
     *,
     return_dense=False,
-    max_candidate_tests=100_000_000,
-    max_dense_voxels=100_000_000,
+    max_candidate_tests=10_000_000,
+    max_dense_voxels=10_000_000,
 ):
     """将三角网格表面体素化，返回稀疏索引或稀疏与稠密双结果。
 

@@ -21,7 +21,7 @@ namespace {
 using Point3 = std::array<double, 3>;
 using GridShape = std::array<std::int64_t, 3>;
 
-constexpr std::uint64_t kDefaultCandidateBudget = 100'000'000;
+constexpr std::uint64_t kDefaultCandidateBudget = 10'000'000;
 constexpr std::uint64_t kDefaultDenseBudget = 100'000'000;
 constexpr std::int64_t kMaxExactFloatIndex = 1LL << 24;
 
@@ -202,7 +202,7 @@ py::object voxelize_surface(
         }
     }
 
-    std::unordered_set<std::uint64_t> occupied;
+    std::vector<std::uint64_t> occupied;
     std::uint64_t tested_candidates = 0;
     float half_size[3] = {0.5f, 0.5f, 0.5f};
 
@@ -284,7 +284,7 @@ py::object voxelize_surface(
                             triangle[1].data(),
                             triangle[2].data()
                         )) {
-                            occupied.insert(encode_index({x, y, z}, shape));
+                            occupied.push_back(encode_index({x, y, z}, shape));
                         }
                     }
                 }
@@ -292,8 +292,9 @@ py::object voxelize_surface(
         }
     }
 
-    std::vector<std::uint64_t> keys(occupied.begin(), occupied.end());
-    std::sort(keys.begin(), keys.end());
+    std::sort(occupied.begin(), occupied.end());
+    occupied.erase(std::unique(occupied.begin(), occupied.end()), occupied.end());
+    const auto& keys = occupied;
     py::array_t<std::int64_t> indices({
         static_cast<py::ssize_t>(keys.size()), py::ssize_t(3)
     });
