@@ -11,7 +11,6 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <unordered_set>
 #include <vector>
 
 namespace py = pybind11;
@@ -23,7 +22,7 @@ using GridShape = std::array<std::int64_t, 3>;
 
 constexpr std::uint64_t kDefaultCandidateBudget = 10'000'000;
 constexpr std::uint64_t kDefaultDenseBudget = 100'000'000;
-constexpr std::int64_t kMaxExactFloatIndex = 1LL << 24;
+constexpr std::int64_t kMaxExactFloatIndex = 1LL << 23;
 
 // 将三维网格索引编码为连续 uint64 键，便于去重和排序。
 // Args:
@@ -48,7 +47,7 @@ std::uint64_t checked_grid_size(const GridShape& shape) {
     std::uint64_t total = 1;
     for (const auto dimension : shape) {
         if (dimension <= 0 || dimension > kMaxExactFloatIndex) {
-            throw py::value_error("shape 的每个维度必须位于 [1, 2^24]，以保证 float SAT 索引精度");
+            throw py::value_error("shape 的每个维度必须位于 [1, 2^23]，以保证 float SAT 半体素索引精度");
         }
         const auto value = static_cast<std::uint64_t>(dimension);
         if (total > std::numeric_limits<std::uint64_t>::max() / value) {

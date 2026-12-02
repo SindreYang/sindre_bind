@@ -113,6 +113,7 @@ def test_invalid_mesh_inputs_are_rejected(vertices, faces):
         {"shape": (2, 2)},
         {"shape": (2, 2, 2.5)},
         {"shape": (True, 2, 2)},
+        {"shape": (8_388_609, 1, 1)},
         {"shape": (2, 2, 2), "voxel_size": 0},
         {"shape": (2, 2, 2), "origin": (0, np.inf, 0)},
     ],

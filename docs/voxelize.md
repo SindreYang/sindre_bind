@@ -30,6 +30,7 @@ indices = voxelize_surface(
 
 - `origin` 是整个体素网格的最小角点。
 - `voxel_size` 是每个立方体体素的边长。
+- 每个轴的 `shape` 不超过 2^23，以保证 float SAT 测试中半体素中心可精确表示。
 - 索引为 `(i,j,k)` 的体素范围是 `[origin + index * voxel_size, origin + (index + 1) * voxel_size]`。
 - 三角面与体素边界接触也视为相交。
 - 零面积三角形会被跳过。

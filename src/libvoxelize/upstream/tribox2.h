@@ -1,3 +1,4 @@
+// 上游 Triangle-Box Overlap 原始算法实现；保留原始代码与作者署名，许可见 ../LICENSE.tribox2。
 /********************************************************/
 /* AABB-triangle overlap test code                      */
 /* by Tomas Akenine-Möller                              */
