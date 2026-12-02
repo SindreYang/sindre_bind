@@ -1,3 +1,4 @@
+"""认证加密的内存、文件互操作和失败保护测试。"""
 import os
 import struct
 import pytest
