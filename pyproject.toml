@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "sindre_bind"
 version = "1.1.0"
-description = "Validated Python bindings for graph cuts and mesh repair, with authenticated encryption"
+description = "Validated C++20 Python bindings for graph optimization, mesh repair, CPU geometry, and authenticated encryption"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{name = "Sindre", email = "yx@mviai.com"}]

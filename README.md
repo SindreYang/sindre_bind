@@ -1,6 +1,6 @@
 # sindre_bind
 
-Python 与 C++ 混合工具库，提供网格修复、图割优化和经过认证的加密。
+Python 与 C++ 混合工具库，提供网格修复、图割优化、CPU 几何算法和经过认证的加密。
 
 支持 Windows / Linux 64 位；CI 构建和测试 CPython 3.12、3.13、3.14 的 x64 安装包。
 不提供自由线程 Python、32 位或 macOS 安装包。
@@ -28,13 +28,13 @@ python -m pytest tests -q
 模块独立按需导入：
 
 ```python
-from sindre_bind import crypto, meshfix, optimization
+from sindre_bind import crypto, meshfix, optimization, voxelize
 from sindre_bind.optimization import gco
 ```
 
 ## 快速示例
 
-完整的可运行示例位于 [`examples/`](examples/)，覆盖加密、图割和网格修复。
+完整的可运行示例位于 [`examples/`](examples/)，覆盖加密、图割、网格修复和 CPU 几何处理。
 安装库后从仓库根目录运行：
 
 ```bash
@@ -172,3 +172,20 @@ x,y,z = np.ogrid[-1:1:64j,-1:1:64j,-1:1:64j]
 vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
     spacing=(2/63,)*3, origin=(-1.,)*3)
 ```
+
+## CPU 表面体素化
+
+`voxelize` 使用上游 Triangle-Box Overlap / SAT 算法标记与三角网格表面相交的体素。该模块是纯 CPU C++20 实现，不依赖 CUDA、Torch、Boost 或 OpenMP。
+
+```python
+import numpy as np
+from sindre_bind import voxelize
+
+vertices = np.array([[0.1, 0.1, 0.5], [0.9, 0.1, 0.5], [0.1, 0.9, 0.5]])
+faces = np.array([[0, 1, 2]], dtype=np.int64)
+indices = voxelize.voxelize_surface(
+    vertices, faces, origin=(0, 0, 0), voxel_size=1.0, shape=(2, 2, 2)
+)
+```
+
+默认返回排序去重的稀疏体素索引；`return_dense=True` 同时返回三维 bool 占用网格。此接口只做表面体素化，不填充内部、不修复自相交，也不推断水密性。算法来源、MIT 许可和资源限制见 [体素化说明](docs/voxelize.md) 与 `src/libvoxelize/UPSTREAM.md`。
