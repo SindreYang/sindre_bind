@@ -1,0 +1,85 @@
+# CPU 几何模块跨平台专项回归、原生安全和性能测试。
+name: CPU geometry acceptance
+on:
+  pull_request:
+    paths:
+      - 'src/pymcubes/**'
+      - 'src/hunyuan_cpu/**'
+      - 'python/sindre_bind/pymcubes.py'
+      - 'python/sindre_bind/_pymcubes_smoothing.py'
+      - 'pyproject.toml'
+      - 'python/sindre_bind/mesh_inpaint.py'
+      - 'python/sindre_bind/rasterizer.py'
+      - 'tests/test_pymcubes.py'
+      - 'tests/test_mesh_inpaint.py'
+      - 'tests/test_rasterizer.py'
+      - 'benchmarks/cpu_geometry.py'
+      - 'benchmarks/pymcubes_reference.py'
+      - 'CMakeLists.txt'
+      - '.github/workflows/cpu-geometry.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cpu-geometry-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            mode: clang-release
+          - os: ubuntu-24.04
+            mode: clang-sanitized
+          - os: windows-2022
+            mode: msvc-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang-18 libclang-rt-18-dev
+      - if: matrix.mode == 'clang-release'
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: python -m pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang
+      - if: matrix.mode == 'clang-sanitized'
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: python -m pip install '.[test]' -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug
+      - if: matrix.mode == 'msvc-release'
+        run: python -m pip install '.[test]' --config-settings 'cmake.define.SINDRE_EXPECT_COMPILER=MSVC' --config-settings 'cmake.define.SINDRE_BUILD_MESHFIX=OFF'
+      - if: matrix.mode == 'clang-release'
+        run: python -m pip install 'scipy>=1.12'
+      - if: matrix.mode != 'clang-sanitized'
+        run: python -m pytest tests/test_pymcubes.py tests/test_mesh_inpaint.py tests/test_rasterizer.py -q
+      - if: matrix.mode == 'clang-sanitized'
+        shell: bash
+        run: |
+          asan="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so)"
+          test -f "$asan"
+          export LD_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          python -m pytest tests/test_pymcubes.py tests/test_mesh_inpaint.py tests/test_rasterizer.py -q
+      - if: matrix.mode == 'clang-release'
+        run: python benchmarks/cpu_geometry.py --repeats 3
+      - if: matrix.mode == 'clang-release'
+        run: python -m pip install 'PyMCubes==0.1.6'
+      - if: matrix.mode == 'clang-release'
+        run: python benchmarks/pymcubes_reference.py
+      - if: matrix.mode == 'clang-release' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-geometry-benchmarks
+          path: |
+            cpu-geometry-benchmarks.json
+            pymcubes-reference.json
+          if-no-files-found: warn

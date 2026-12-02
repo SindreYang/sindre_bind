@@ -10,6 +10,12 @@ import pytest
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 MODULES = {
     "sindre_bind": (),
+    "sindre_bind.pymcubes": ("marching_cubes", "smooth", "smooth_constrained", "smooth_gaussian", "signed_distance_function"),
+    "sindre_bind._pymcubes": ("marching_cubes",),
+    "sindre_bind.mesh_inpaint": ("inpaint_vertex_attributes", "inpaint_face_attributes", "inpaint_labels", "inpaint_probabilities", "inpaint_texture", "inpaint_vertex_colors"),
+    "sindre_bind._mesh_inpaint": ("inpaint", "inpaint_labels", "from_texture"),
+    "sindre_bind.rasterizer": ("RasterResult", "rasterize", "interpolate", "project_to_mesh", "fuse_multiview", "render_multiview", "bake_attributes", "bake_texture", "rasterize_batch"),
+    "sindre_bind._rasterizer": ("rasterize", "accumulate_pixels"),
     "sindre_bind.crypto": ("Crypto",),
     "sindre_bind.meshfix": ("MeshFix", "mesh_fix"),
     "sindre_bind.meshfix.meshfix": ("MeshFix",),

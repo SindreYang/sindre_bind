@@ -2,7 +2,7 @@
 from importlib import import_module
 
 __version__ = '1.1.0'
-__all__ = ['crypto', 'optimization', 'gco', 'meshfix', 'mmgs']
+__all__ = ['crypto', 'optimization', 'gco', 'meshfix', 'mmgs', 'pymcubes', 'mesh_inpaint', 'rasterizer']
 
 
 def __getattr__(name):
