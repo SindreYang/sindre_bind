@@ -213,7 +213,7 @@ def main():
                 with (a.output/f"{name}-baseline.log").open("w") as log:
                     result=subprocess.run(base_command,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
                 baseline_log=(a.output/f"{name}-baseline.log").read_text(encoding="utf-8",errors="replace")
-                baseline_match=re.findall(r"SUMMARY: AddressSanitizer: (\\d+) byte\\(s\\) leaked in (\\d+) allocation\\(s\\)",baseline_log)
+                baseline_match=re.findall(r"SUMMARY: AddressSanitizer: (\d+) byte\(s\) leaked in (\d+) allocation\(s\)",baseline_log)
                 baseline_bytes=max((int(item[0]) for item in baseline_match),default=0)
                 if result.returncode not in (0,23) or (result.returncode==23 and not baseline_match):
                     errors.append({"backend":name,"size":size,"error":"baseline LSan process failed without a leak summary","code":result.returncode})
@@ -226,7 +226,7 @@ def main():
                 except subprocess.TimeoutExpired as exc:
                     errors.append({"backend":name,"size":size,"error":str(exc)})
                 workload_log=(a.output/f"{name}-workload.log").read_text(encoding="utf-8",errors="replace")
-                workload_match=re.findall(r"SUMMARY: AddressSanitizer: (\\d+) byte\\(s\\) leaked in (\\d+) allocation\\(s\\)",workload_log)
+                workload_match=re.findall(r"SUMMARY: AddressSanitizer: (\d+) byte\(s\) leaked in (\d+) allocation\(s\)",workload_log)
                 workload_bytes=max((int(item[0]) for item in workload_match),default=0)
                 if workload_code not in (0,23) or (workload_code==23 and not workload_match):
                     errors.append({"backend":name,"size":size,"error":"workload LSan process failed without a leak summary","code":workload_code})
