@@ -1,7 +1,7 @@
 """原生优化求解器的惰性加载入口。"""
 from importlib import import_module
 
-__all__ = ['gco', 'trws', 'qpbo', 'lsa_tr', 'region_push_relabel', 'srmp', 'touch_expand', 'GCO', 'GraphCut', 'OptimizationResult']
+__all__ = ['gco', 'trws', 'qpbo', 'lsa_tr', 'region_push_relabel', 'srmp', 'touch_expand', 'densecrf', 'lkh', 'GCO', 'GraphCut', 'OptimizationResult']
 
 
 def __getattr__(name):
@@ -16,7 +16,7 @@ def __getattr__(name):
     Raises:
         AttributeError: 名称不存在时。
     """
-    if name in ('gco', 'trws', 'qpbo', 'lsa_tr', 'region_push_relabel', 'srmp', 'touch_expand'):
+    if name in ('gco', 'trws', 'qpbo', 'lsa_tr', 'region_push_relabel', 'srmp', 'touch_expand', 'densecrf', 'lkh'):
         value = import_module(f'.{name}', __name__)
     elif name == 'GCO':
         value = import_module('.gco', __name__).GCO

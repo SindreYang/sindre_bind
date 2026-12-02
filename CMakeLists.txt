@@ -1,6 +1,6 @@
 # 全库构建入口：统一 C++20、编译器及可选原生模块。
 cmake_minimum_required(VERSION 3.20)
-project(sindre_bind VERSION 1.1.0 LANGUAGES C CXX)
+project(sindre_bind VERSION 2.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # 强制所有 C++ 编译单元使用 C++20，含嵌套第三方项目。

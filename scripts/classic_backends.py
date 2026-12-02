@@ -429,7 +429,7 @@ def patch_instant_cxx20(vendor, scratch):
     data = data[i:]
     data = data.replace("_pyinstantmeshes", "_instant_meshes")
     data = data.replace("PRIVATE tbb_static", "PRIVATE TBB::tbb")
-    data = data.replace("DESTINATION pyinstantmeshes", "DESTINATION sindre_bind")
+    data = data.replace("DESTINATION pyinstantmeshes", "DESTINATION sindre_bind/geometry")
     prefix = """# Imported core, native C++20, modern oneTBB.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -472,10 +472,10 @@ install(FILES external/oneTBB/LICENSE.txt DESTINATION sindre_bind/licenses/oneTB
 file(GLOB EIGEN_LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/external/eigen/COPYING.*")
 install(FILES ${EIGEN_LICENSES} DESTINATION sindre_bind/licenses/eigen)
 if(WIN32)
-  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind)
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind/geometry)
 else()
   set_target_properties(_instant_meshes PROPERTIES INSTALL_RPATH "$ORIGIN")
-  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind RENAME "$<TARGET_SONAME_FILE_NAME:tbb>")
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind/geometry RENAME "$<TARGET_SONAME_FILE_NAME:tbb>")
 endif()
 """, encoding="utf-8")
 

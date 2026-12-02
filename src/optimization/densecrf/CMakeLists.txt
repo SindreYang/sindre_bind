@@ -13,5 +13,5 @@ pybind11_add_module(_densecrf binding.cpp
   "${VENDOR}/src/util.cpp")
 target_include_directories(_densecrf PRIVATE "${VENDOR}/include")
 target_compile_features(_densecrf PRIVATE cxx_std_20)
-install(TARGETS _densecrf DESTINATION sindre_bind)
+install(TARGETS _densecrf DESTINATION sindre_bind/optimization)
 install(FILES "${VENDOR}/LICENSE.binding" DESTINATION sindre_bind/licenses/densecrf)

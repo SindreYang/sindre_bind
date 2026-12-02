@@ -6,7 +6,7 @@ file(GLOB LKH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/SRC/
 Python_add_library(_lkh MODULE WITH_SOABI vendor/binding.c ${LKH_SOURCES})
 target_include_directories(_lkh PRIVATE vendor/SRC/INCLUDE)
 target_compile_definitions(_lkh PRIVATE TWO_LEVEL_TREE PYTHON_ERR_HANDLE)
-install(TARGETS _lkh DESTINATION sindre_bind)
+install(TARGETS _lkh DESTINATION sindre_bind/optimization)
 install(FILES vendor/LICENSE DESTINATION sindre_bind/licenses/lkh)
 
 # 原生 CPython 导出文档使用 UTF-8，不受 Windows 本地代码页影响。
