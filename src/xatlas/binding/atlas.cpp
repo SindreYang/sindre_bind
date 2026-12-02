@@ -371,6 +371,7 @@ py::array_t<std::uint8_t> Atlas::getChartImage(std::uint32_t index) const
 void Atlas::bind(py::module& m)
 {
     py::class_<Chart>(m, "Chart", "单个 UV 图表的元数据。", py::module_local())
+        .def(py::init<>(), "创建空图表元数据。")
         .def_property_readonly("faces", [](Chart const& self) { return self.faces; }, "图表包含的三角面索引。")
         .def_property_readonly("atlas_index", [](Chart const& self) { return self.atlasIndex; }, "所属图集的零基编号。")
         .def_property_readonly("type", [](Chart const& self) { return self.type; }, "图表参数化类型。")

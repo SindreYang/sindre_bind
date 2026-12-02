@@ -212,18 +212,33 @@ def main():
                 env=dict(os.environ,ASAN_OPTIONS="detect_leaks=1:halt_on_error=1:leak_check_at_exit=0",LSAN_OPTIONS="exitcode=23:report_objects=0")
                 with (a.output/f"{name}-baseline.log").open("w") as log:
                     result=subprocess.run(base_command,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
-                if result.returncode:
-                    errors.append({"backend":name,"size":size,"error":"loaded baseline LSan failed", "code":result.returncode})
+                baseline_log=(a.output/f"{name}-baseline.log").read_text(encoding="utf-8",errors="replace")
+                baseline_match=re.findall(r"SUMMARY: AddressSanitizer: (\\d+) byte\\(s\\) leaked in (\\d+) allocation\\(s\\)",baseline_log)
+                baseline_bytes=max((int(item[0]) for item in baseline_match),default=0)
+                if result.returncode not in (0,23) or (result.returncode==23 and not baseline_match):
+                    errors.append({"backend":name,"size":size,"error":"baseline LSan process failed without a leak summary","code":result.returncode})
                 command += ["--scoped-leak"]
+                workload_code=0
                 try:
                     with (a.output/f"{name}-workload.log").open("w") as log:
-                        subprocess.run(command,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=1200)
-                except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                        workload=subprocess.run(command,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=1200)
+                        workload_code=workload.returncode
+                except subprocess.TimeoutExpired as exc:
                     errors.append({"backend":name,"size":size,"error":str(exc)})
+                workload_log=(a.output/f"{name}-workload.log").read_text(encoding="utf-8",errors="replace")
+                workload_match=re.findall(r"SUMMARY: AddressSanitizer: (\\d+) byte\\(s\\) leaked in (\\d+) allocation\\(s\\)",workload_log)
+                workload_bytes=max((int(item[0]) for item in workload_match),default=0)
+                if workload_code not in (0,23) or (workload_code==23 and not workload_match):
+                    errors.append({"backend":name,"size":size,"error":"workload LSan process failed without a leak summary","code":workload_code})
+                if workload_bytes>baseline_bytes:
+                    errors.append({"backend":name,"size":size,"error":"incremental native leak exceeds warmed CPython baseline","baseline_bytes":baseline_bytes,"workload_bytes":workload_bytes})
+                if output.exists():
+                    result_data=json.loads(output.read_text(encoding="utf-8"))
+                    result_data.update({"baseline_lsan_bytes":baseline_bytes,"workload_lsan_bytes":workload_bytes,
+                                        "incremental_lsan_bytes":max(0,workload_bytes-baseline_bytes)})
+                    results.append(result_data)
                 for name_log in (f"{name}-baseline.log",f"{name}-workload.log"):
                     print((a.output/name_log).read_text(encoding="utf-8",errors="replace"),flush=True)
-                if output.exists():
-                    results.append(json.loads(output.read_text(encoding="utf-8")))
                 continue
             try:
                 subprocess.run(command,check=True,timeout=1200)
