@@ -1,0 +1,35 @@
+# 独立验证经典模块中文文档与 Python AST。
+name: Classic documentation audit
+on:
+  push:
+    branches: [fix/classic-doc-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  documentation:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_docstrings.py
+      - name: Compare documentation-only changes with previous implementation
+        run: |
+          python - <<'PY'
+          import subprocess
+          from pathlib import Path
+          from scripts.check_docstrings import check_python
+          base = "b54ff3a80a5e9ab826c4568a6c2dd3dc8f708154"
+          paths = ["scripts/classic_backends.py", "scripts/classic_backend_smoke.py", "scripts/check_classic_wheels.py", "scripts/stage_mmgs.py", "tests/test_classic_stability.py", "tests/test_densecrf.py", "tests/test_instant_meshes.py", "tests/test_lkh.py", "tests/test_xatlas.py", "benchmarks/classic_benchmark.py"]
+          errors = []
+          for path in paths:
+              before = subprocess.check_output(["git", "show", f"{base}:{path}"]).decode()
+              _, failures = check_python(path, Path(path).read_text(encoding="utf-8"), before)
+              errors.extend(failures)
+          assert not errors, errors
+          print("AST unchanged:", len(paths))
+          PY

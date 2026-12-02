@@ -140,7 +140,8 @@ void exportObj(std::string const&                            path,
 
 PYBIND11_MODULE(_xatlas, m)
 {
-    py::enum_<xatlas::ChartType>(m, "ChartType", py::module_local())
+    m.doc() = "原生 UV 图表划分、参数化和图集打包。";
+    py::enum_<xatlas::ChartType>(m, "ChartType", "图表参数化类型。", py::module_local())
     .value("Planar", xatlas::ChartType::Planar)
     .value("Ortho", xatlas::ChartType::Ortho)
     .value("LSCM", xatlas::ChartType::LSCM)
@@ -152,7 +153,15 @@ PYBIND11_MODULE(_xatlas, m)
     Atlas::bind(m);
 
     // Convenience functions
-    m.def("parametrize", &parametrize, py::arg("positions"), py::arg("indices"), py::arg("normals") = std::nullopt, py::arg("uvs") = std::nullopt);
+    m.def("parametrize", &parametrize, py::arg("positions"), py::arg("indices"), py::arg("normals") = std::nullopt, py::arg("uvs") = std::nullopt, R"doc(生成 UV 图集。
+Args:
+    positions: 顶点坐标。
+    indices: 零基三角面索引。
+    normals: 可选顶点法线。
+    uvs: 可选初始 UV。
+Returns:
+    顶点映射、三角面索引和 UV 坐标。
+)doc");
 
     // I/O functions
     // File I/O belongs to the calling library.

@@ -31,38 +31,33 @@ namespace py = pybind11;
 
 void ChartOptions::bind(py::module& m)
 {
-    py::class_<xatlas::ChartOptions>(m, "ChartOptions", py::module_local())
-        .def(py::init<>())
-        .def_readwrite("max_chart_area", &xatlas::ChartOptions::maxChartArea)
-        .def_readwrite("max_boundary_length", &xatlas::ChartOptions::maxBoundaryLength)
-        .def_readwrite("normal_deviation_weight", &xatlas::ChartOptions::normalDeviationWeight)
-        .def_readwrite("roundness_weight", &xatlas::ChartOptions::roundnessWeight)
-        .def_readwrite("straightness_weight", &xatlas::ChartOptions::straightnessWeight)
-        .def_readwrite("normal_seam_weight", &xatlas::ChartOptions::normalSeamWeight)
-        .def_readwrite("texture_seam_weight", &xatlas::ChartOptions::textureSeamWeight)
-        .def_readwrite("max_cost", &xatlas::ChartOptions::maxCost)
-        .def_readwrite("max_iterations", &xatlas::ChartOptions::maxIterations)
-        .def_readwrite("use_input_mesh_uvs", &xatlas::ChartOptions::useInputMeshUvs)
-        .def_readwrite("fix_winding", &xatlas::ChartOptions::fixWinding);
+    py::class_<xatlas::ChartOptions>(m, "ChartOptions", "UV 图表划分参数。", py::module_local())
+        .def(py::init<>(), "创建默认选项。")
+        .def_readwrite("max_chart_area", &xatlas::ChartOptions::maxChartArea, "图表面积上限。")
+        .def_readwrite("max_boundary_length", &xatlas::ChartOptions::maxBoundaryLength, "图表边界长度上限。")
+        .def_readwrite("normal_deviation_weight", &xatlas::ChartOptions::normalDeviationWeight, "法线偏差权重。")
+        .def_readwrite("roundness_weight", &xatlas::ChartOptions::roundnessWeight, "圆整度权重。")
+        .def_readwrite("straightness_weight", &xatlas::ChartOptions::straightnessWeight, "边界直线度权重。")
+        .def_readwrite("normal_seam_weight", &xatlas::ChartOptions::normalSeamWeight, "法线接缝权重。")
+        .def_readwrite("texture_seam_weight", &xatlas::ChartOptions::textureSeamWeight, "纹理接缝权重。")
+        .def_readwrite("max_cost", &xatlas::ChartOptions::maxCost, "图表增长代价上限。")
+        .def_readwrite("max_iterations", &xatlas::ChartOptions::maxIterations, "划分迭代次数上限。")
+        .def_readwrite("use_input_mesh_uvs", &xatlas::ChartOptions::useInputMeshUvs, "是否使用输入网格 UV。")
+        .def_readwrite("fix_winding", &xatlas::ChartOptions::fixWinding, "是否修正图表绕序。");
 }
 
 void PackOptions::bind(pybind11::module& m)
 {
-    py::class_<xatlas::PackOptions>(m, "PackOptions", py::module_local())
-        .def(py::init<>())
-        .def_readwrite("max_chart_size", &xatlas::PackOptions::maxChartSize, "Charts larger than this will be scaled down. 0 means no limit.")
-        .def_readwrite("padding", &xatlas::PackOptions::padding, "Number of pixels to pad charts with.")
-        .def_readwrite("texels_per_unit", &xatlas::PackOptions::texelsPerUnit, R"doc(Unit to texel scale. e.g. a 1x1 quad with texelsPerUnit of 32 will take up approximately 32x32 texels in the atlas.
-    If 0, an estimated value will be calculated to approximately match the given resolution.
-    If resolution is also 0, the estimated value will approximately match a 1024x1024 atlas.
-	    )doc")
-        .def_readwrite("resolution", &xatlas::PackOptions::resolution, R"doc(If 0, generate a single atlas with texelsPerUnit determining the final resolution. 
-    If not 0, and texelsPerUnit is not 0, generate one or more atlases with that exact resolution. 
-    If not 0, and texelsPerUnit is 0, texelsPerUnit is estimated to approximately match the resolution.)doc")
-        .def_readwrite("bilinear", &xatlas::PackOptions::bilinear, "Leave space around charts for texels that would be sampled by bilinear filtering.")
-        .def_readwrite("blockAlign", &xatlas::PackOptions::blockAlign, "Align charts to 4x4 blocks. Also improves packing speed, since there are fewer possible chart locations to consider.")
-        .def_readwrite("bruteForce", &xatlas::PackOptions::bruteForce, "Slower, but gives the best result. If false, use random chart placement.")
-        .def_readwrite("create_image", &xatlas::PackOptions::createImage, "Create Atlas::image.")
-        .def_readwrite("rotate_charts_to_axis", &xatlas::PackOptions::rotateChartsToAxis, "Rotate charts to the axis of their convex hull.")
-        .def_readwrite("rotate_charts", &xatlas::PackOptions::rotateCharts, "Rotate charts to improve packing.");
+    py::class_<xatlas::PackOptions>(m, "PackOptions", "UV 图集打包参数。", py::module_local())
+        .def(py::init<>(), "创建默认选项。")
+        .def_readwrite("max_chart_size", &xatlas::PackOptions::maxChartSize, "图表最大像素尺寸，0 表示不限。")
+        .def_readwrite("padding", &xatlas::PackOptions::padding, "图表之间的像素填充。")
+        .def_readwrite("texels_per_unit", &xatlas::PackOptions::texelsPerUnit, "每单位长度的纹素数，0 表示自动估计。")
+        .def_readwrite("resolution", &xatlas::PackOptions::resolution, "图集目标分辨率，0 表示按纹素密度自动确定。")
+        .def_readwrite("bilinear", &xatlas::PackOptions::bilinear, "是否为双线性采样保留边距。")
+        .def_readwrite("blockAlign", &xatlas::PackOptions::blockAlign, "是否对齐到 4×4 像素块。")
+        .def_readwrite("bruteForce", &xatlas::PackOptions::bruteForce, "是否使用更慢的穷举打包。")
+        .def_readwrite("create_image", &xatlas::PackOptions::createImage, "是否生成图表图像。")
+        .def_readwrite("rotate_charts_to_axis", &xatlas::PackOptions::rotateChartsToAxis, "是否旋转图表至凸包主轴。")
+        .def_readwrite("rotate_charts", &xatlas::PackOptions::rotateCharts, "是否允许旋转图表以改善打包。");
 }
