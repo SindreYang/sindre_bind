@@ -1,3 +1,4 @@
+"""验证 LKH 对称与非对称路径及整数边界。"""
 import importlib.util
 import os
 import numpy as np
@@ -11,6 +12,7 @@ if importlib.util.find_spec("sindre_bind._lkh") is None:
 from sindre_bind import lkh
 
 def test_tsp_and_atsp():
+    """验证已知最优小规模路径。"""
     for matrix, cost in [
         ([[0,2,3,2],[2,0,2,3],[3,2,0,2],[2,3,2,0]], 8),
         ([[0,1,9],[9,0,1],[1,9,0]], 3),
@@ -27,10 +29,16 @@ def test_tsp_and_atsp():
     [[1,1,2],[1,0,2],[2,1,0]],
 ])
 def test_bad_matrix(bad):
+    """验证非法代价矩阵被拒绝。
+
+    Args:
+        bad: 非法矩阵。
+    """
     with pytest.raises(ValueError):
         lkh.solve_tsp(bad)
 
 def test_repeat():
+    """验证重复求解。"""
     for _ in range(100):
         test_tsp_and_atsp()
 
@@ -41,6 +49,11 @@ def test_repeat():
     [[0,1000000,999999],[1000000,0,1],[999999,1,0]],
 ])
 def test_alpha_sentinel_and_costs(matrix):
+    """穷举对照小规模路径，覆盖 alpha 哨兵和高代价。
+
+    Args:
+        matrix: 待验证的整数矩阵。
+    """
     import itertools
     d = np.asarray(matrix, dtype=np.int64)
     exact = min(sum(d[p[i],p[(i+1)%len(p)]] for i in range(len(p)))

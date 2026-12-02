@@ -31,6 +31,12 @@ def sphere(level):
         edges = {}
         out = []
         def mid(a,b):
+            """复用边中点并投影至单位球面。
+
+            Args:
+                a: 边起点索引。
+                b: 边终点索引。
+            """
             key = tuple(sorted((a,b)))
             if key not in edges:
                 q = np.asarray(v[a])+v[b]
@@ -60,6 +66,7 @@ def make_case(name, size):
         unary = rng.random((size,8),dtype=np.float32)
         features = rng.random((size,3),dtype=np.float32)*8
         def run():
+            """执行一次固定输入并验证结果。"""
             model= DenseCRF(size,8)
             model.set_unary(unary)
             model.add_features(features,weight=1)
@@ -75,6 +82,7 @@ def make_case(name, size):
         d=np.rint(np.linalg.norm(xy[:,None]-xy[None,:],axis=2)*1000).astype(np.int64)
         perimeter=int(d[np.arange(size),np.roll(np.arange(size),-1)].sum())
         def run():
+            """执行一次固定输入并验证结果。"""
             t=solve_tsp(d,runs=1)
             assert t[0]==t[-1] and np.array_equal(np.sort(t[:-1]),np.arange(size))
             assert int(d[t[:-1],t[1:]].sum()) <= perimeter
@@ -83,12 +91,14 @@ def make_case(name, size):
     if name == "instant_meshes":
         from sindre_bind.instant_meshes import remesh
         def run():
+            """执行一次固定输入并验证结果。"""
             a,b=remesh(v,f,target_vertex_count=max(50,len(v)//2),posy=3,rosy=6,deterministic=True)
             assert len(a) and len(b) and np.isfinite(a).all()
             assert b.shape[1]==3 and b.min()>=0 and b.max()<len(a)
     else:
         from sindre_bind.xatlas import parametrize
         def run():
+            """执行一次固定输入并验证结果。"""
             m,b,uv=parametrize(v,f)
             assert len(m)==len(uv) and len(b)==len(f) and np.isfinite(uv).all()
             assert m.min()>=0 and m.max()<len(v) and b.min()>=0 and b.max()<len(m)
