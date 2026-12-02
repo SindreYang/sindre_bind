@@ -629,7 +629,7 @@ def main():
             if name == "densecrf":
                 shutil.copytree(root / "pydensecrf/densecrf", vendor)
                 shutil.copy2(root / "LICENSE", vendor / "LICENSE.binding")
-                p = vendor / "src/optimization/densecrf.cpp"
+                p = vendor / "src/densecrf.cpp"
                 replace(p, '#include <cmath>', '#include <cmath>\n#include <memory>')
                 replace(p, 'addPairwiseEnergy( new PairwisePotential( features, function, kernel_type, normalization_type ) );',
                     'std::unique_ptr<LabelCompatibility> guard(function);\n'

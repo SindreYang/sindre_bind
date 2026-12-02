@@ -10,7 +10,7 @@ on:
       - 'src/common/require_cxx20.hpp'
       - '.github/workflows/classic-backends.yml'
       - 'src/optimization/lkh/**'
-      - 'python/sindre_bind/lkh.py'
+      - 'python/sindre_bind/optimization/lkh.py'
       - 'tests/test_lkh.py'
       - 'CMakeLists.txt'
       - 'src/optimization/densecrf/**'

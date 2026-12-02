@@ -12,7 +12,7 @@ import numpy as np
 
 from sindre_bind import crypto
 from sindre_bind.optimization import gco
-from sindre_bind.meshfix import MeshFix
+from sindre_bind.geometry.meshfix import MeshFix
 
 
 def run_crypto(output_dir: Path) -> None:

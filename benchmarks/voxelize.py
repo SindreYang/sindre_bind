@@ -4,7 +4,7 @@ from time import perf_counter
 
 import numpy as np
 
-from sindre_bind.voxelize import voxelize_surface
+from sindre_bind.geometry.voxelize import voxelize_surface
 
 
 def make_sphere_mesh(segments=160, rings=80):

@@ -21,17 +21,18 @@ with tarfile.open(archives[0]) as archive:
                 'python/sindre_bind/crypto/__init__.py', 'tests/test_crypto.py', 'src/geometry/mmgs/wrapper.cpp', 'src/geometry/mmgs/mmgpy_options.hpp', 'src/geometry/mmgs/CMakeLists.txt', 'src/geometry/mmgs/failure_paths.cmake', 'tests/test_mmgs.py',
                 'src/geometry/pymcubes/bindings.cpp', 'src/geometry/pymcubes/upstream/marchingcubes.h',
                 'src/geometry/pymcubes/upstream/marchingcubes.cpp', 'src/geometry/pymcubes/upstream/LICENSE',
-                'python/sindre_bind/pymcubes.py', 'python/sindre_bind/_pymcubes_smoothing.py',
+                'python/sindre_bind/geometry/pymcubes.py', 'python/sindre_bind/geometry/_pymcubes_smoothing.py',
                 'src/common/hunyuan/LICENSE', 'src/common/hunyuan/NOTICE',
                 'src/geometry/mesh_inpaint/wrapper.cpp', 'src/geometry/rasterizer/wrapper.cpp',
-                'python/sindre_bind/mesh_inpaint.py', 'python/sindre_bind/rasterizer.py',
+                'python/sindre_bind/geometry/mesh_inpaint.py', 'python/sindre_bind/geometry/rasterizer.py',
                 'tests/test_pymcubes.py', 'tests/test_mesh_inpaint.py', 'tests/test_rasterizer.py',
                 'src/geometry/voxelize/bindings.cpp', 'src/geometry/voxelize/upstream/tribox2.h',
                 'src/geometry/voxelize/LICENSE.tribox2', 'src/geometry/voxelize/UPSTREAM.md',
-                'python/sindre_bind/voxelize.py', 'tests/test_voxelize.py']
+                'python/sindre_bind/geometry/voxelize.py', 'tests/test_voxelize.py', 'src/CMakeLists.txt', 'src/geometry/CMakeLists.txt',
+                'python/sindre_bind/geometry/__init__.py', 'docs/目录结构.md']
     if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
         required += ["src/common/require_cxx20.hpp", "src/geometry/xatlas/core/xatlas.cpp",
-                     "src/optimization/densecrf/vendor/src/optimization/densecrf.cpp",
+                     "src/optimization/densecrf/vendor/src/densecrf.cpp",
                      "src/optimization/densecrf/vendor/include/Eigen/Core",
                      "src/geometry/instant_meshes/vendor/external/instant-meshes/src/batch.cpp",
                      "src/geometry/instant_meshes/vendor/external/oneTBB/CMakeLists.txt",
@@ -39,7 +40,7 @@ with tarfile.open(archives[0]) as archive:
                      "src/geometry/instant_meshes/vendor/external/eigen/Eigen/Core",
                      "src/geometry/instant_meshes/vendor/external/eigen/COPYING.MPL2",
                      "src/optimization/lkh/vendor/SRC/LKHmain.c",
-                     "src/geometry/mmgs/vendor/src/geometry/mmgs/libmmgs.c",
+                     "src/geometry/mmgs/vendor/src/mmgs/libmmgs.c",
                      "src/geometry/mmgs/vendor/CMakeLists.txt"]
     missing = [p for p in required if not any(n.endswith('/' + p) for n in names)]
     if invalid or missing:

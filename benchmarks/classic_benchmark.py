@@ -63,7 +63,7 @@ def make_case(name, size):
     """
     rng = np.random.default_rng(4129)
     if name == "densecrf":
-        from sindre_bind.densecrf import DenseCRF
+        from sindre_bind.optimization.densecrf import DenseCRF
         unary = rng.random((size,8),dtype=np.float32)
         features = rng.random((size,3),dtype=np.float32)*8
         def run():
@@ -76,7 +76,7 @@ def make_case(name, size):
             np.testing.assert_allclose(result.sum(axis=1),1,atol=2e-5)
         return run, {"points":size,"classes":8,"iterations":5}
     if name == "lkh":
-        from sindre_bind.lkh import solve_tsp
+        from sindre_bind.optimization.lkh import solve_tsp
         # Integer rounded Euclidean circle; optimum is the perimeter, up to rounding.
         theta=np.arange(size)*2*np.pi/size
         xy=np.column_stack((np.cos(theta),np.sin(theta)))
@@ -90,14 +90,14 @@ def make_case(name, size):
         return run, {"nodes":size,"runs":1,"reference_perimeter":perimeter}
     v,f=sphere(size)
     if name == "instant_meshes":
-        from sindre_bind.instant_meshes import remesh
+        from sindre_bind.geometry.instant_meshes import remesh
         def run():
             """执行一次固定输入并验证结果。"""
             a,b=remesh(v,f,target_vertex_count=max(50,len(v)//2),posy=3,rosy=6,deterministic=True)
             assert len(a) and len(b) and np.isfinite(a).all()
             assert b.shape[1]==3 and b.min()>=0 and b.max()<len(a)
     else:
-        from sindre_bind.xatlas import parametrize
+        from sindre_bind.geometry.xatlas import parametrize
         def run():
             """执行一次固定输入并验证结果。"""
             m,b,uv=parametrize(v,f)
