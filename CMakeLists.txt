@@ -77,6 +77,12 @@ if(SINDRE_BUILD_PYMCUBES)
   add_subdirectory(src/pymcubes)
 endif()
 
+# 轻量 CPU 三角网格表面体素化，保留上游 Triangle-Box SAT 算法。
+option(SINDRE_BUILD_LIBVOXELIZE "Build CPU triangle-surface voxelization" ON)
+if(SINDRE_BUILD_LIBVOXELIZE)
+  add_subdirectory(src/libvoxelize)
+endif()
+
 # Research-only Hunyuan CPU ports; review upstream terms before publishing wheels.
 option(SINDRE_BUILD_HUNYUAN_CPU "Build Hunyuan CPU research kernels" ON)
 if(SINDRE_BUILD_HUNYUAN_CPU)
