@@ -1,4 +1,4 @@
-"""Run each backend in a subprocess; a native abort, hang or bad result fails CI."""
+"""在独立进程测试四库重复调用、异常输入及线程调度。"""
 import concurrent.futures
 import faulthandler
 import time
@@ -14,6 +14,12 @@ V = np.array([[0.,0.,0.],[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]])
 F = np.array([[0,2,1],[0,1,3],[0,3,2],[1,2,3]],dtype=np.int64)
 
 def worker(name, i):
+    """执行一次后端调用并校验结果。
+
+    Args:
+        name: 后端名称。
+        i: 固定随机种子。
+    """
     if name == "densecrf":
         from sindre_bind.densecrf import DenseCRF
         rng=np.random.default_rng(i)
@@ -39,6 +45,11 @@ def worker(name, i):
         assert np.isfinite(a).all() and b.min()>=0 and b.max()<len(a)
 
 def defects(name):
+    """验证缺陷网格不引发原生崩溃。
+
+    Args:
+        name: 后端名称。
+    """
     if name not in ("instant_meshes","xatlas"):
         return
     # Each case must yield valid arrays or a normal Python exception, not crash.
@@ -63,6 +74,11 @@ def defects(name):
             pass
 
 def child(name):
+    """执行顺序、线程池和缺陷输入压力测试。
+
+    Args:
+        name: 后端名称。
+    """
     # ASan Debug has substantial overhead. Preserve the original workload,
     # but fail a stalled individual operation rather than only a total budget.
     watchdog = 120 if os.environ.get("SINDRE_CLASSIC_SANITIZED") == "1" else 60
@@ -97,6 +113,11 @@ def child(name):
 
 @pytest.mark.parametrize("name",["densecrf","lkh","xatlas","instant_meshes"])
 def test_isolated(name):
+    """验证独立子进程正常完成压力测试。
+
+    Args:
+        name: 后端名称。
+    """
     if importlib.util.find_spec("sindre_bind._"+name) is None:
         if os.environ.get("SINDRE_REQUIRE_CLASSICS")=="1":
             pytest.fail("required backend is missing: "+name)

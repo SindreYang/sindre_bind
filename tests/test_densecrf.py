@@ -1,3 +1,4 @@
+"""验证 DenseCRF 推理、非法输入及生命周期。"""
 import importlib.util
 import os
 import numpy as np
@@ -9,6 +10,7 @@ if importlib.util.find_spec("sindre_bind._densecrf") is None:
 from sindre_bind.densecrf import DenseCRF
 
 def test_densecrf():
+    """验证均值场推理形状及概率归一化。"""
     unary = np.array([[0,1],[1,0],[0,2]],dtype=np.float32)
     x = DenseCRF(3,2)
     x.set_unary(unary)
@@ -21,6 +23,7 @@ def test_densecrf():
     np.testing.assert_allclose(q.sum(axis=1),1,atol=1e-6)
 
 def test_invalid():
+    """验证非法维度和非有限输入被拒绝。"""
     with pytest.raises(ValueError): DenseCRF(0,2)
     x = DenseCRF(3,2)
     with pytest.raises(ValueError): x.set_unary(np.zeros((2,3)))
@@ -29,5 +32,6 @@ def test_invalid():
     with pytest.raises(ValueError): x.inference(-1)
 
 def test_repeat():
+    """验证重复构造及推理。"""
     for _ in range(100):
         test_densecrf()

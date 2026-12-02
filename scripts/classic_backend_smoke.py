@@ -1,4 +1,4 @@
-"""Run source-built upstream smoke tests in an isolated child process."""
+"""在独立进程验证固定上游构建及基础行为。"""
 import argparse
 import os
 from pathlib import Path
@@ -7,11 +7,22 @@ import sys
 import tempfile
 
 def check(name, repeat):
+    """重复调用指定上游算法并验证结果。
+
+    Args:
+        name: 后端名称。
+        repeat: 重复次数。
+    """
     import numpy as np
     v = np.array([[0,0,0],[1,0,0],[0,1,0],[0,0,1]], dtype=np.float32)
     f = np.array([[0,2,1],[0,1,3],[0,3,2],[1,2,3]], dtype=np.int32)
 
     def rejects(fn):
+        """断言非法输入以普通 Python 异常拒绝。
+
+        Args:
+            fn: 待调用函数。
+        """
         try:
             fn()
         except (ValueError, RuntimeError, OverflowError):
@@ -66,6 +77,7 @@ def check(name, repeat):
         raise ValueError(name)
 
 def main():
+    """解析参数并在隔离子进程执行测试。"""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("backend", choices=["densecrf","instant_meshes","xatlas","lkh"])
     p.add_argument("--child", action="store_true")

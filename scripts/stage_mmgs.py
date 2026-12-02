@@ -1,4 +1,4 @@
-"""Stage the exact MMGS source used by the native CMake build."""
+"""准备与 CMake 固定版本一致的 MMGS 源码。"""
 from pathlib import Path
 import shutil
 import subprocess

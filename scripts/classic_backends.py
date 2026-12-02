@@ -1,8 +1,4 @@
-"""Prepare pinned upstream sources and apply narrowly scoped safety patches.
-
-This is an experimental source-build path, not part of the default wheel.
-No algorithm is reimplemented. Patch anchors must match exactly once.
-"""
+"""准备固定上游源码并应用最小安全补丁。"""
 import argparse
 import re
 from pathlib import Path
@@ -18,12 +14,24 @@ SOURCES = {
 }
 
 def replace(path, old, new):
+    """精确匹配一次并替换源码，避免补丁静默失效。
+
+    Args:
+        path: 目标文件。
+        old: 唯一匹配的原文。
+        new: 替换文本。
+    """
     data = path.read_text(encoding="utf-8")
     if data.count(old) != 1:
         raise RuntimeError(f"Patch anchor does not match exactly once: {path}: {old[:80]!r}")
     path.write_text(data.replace(old, new, 1), encoding="utf-8")
 
 def patch_densecrf(root):
+    """修复 DenseCRF 源码构建与数值边界。
+
+    Args:
+        root: 上游源码目录。
+    """
     replace(root / "pyproject.toml", '"Cython==0.29.36"', '"Cython>=3.1,<4"')
     replace(root / "setup.py", "setup_requires=['cython==0.29.36'],", "")
     p = root / "setup.py"
@@ -56,6 +64,11 @@ def patch_densecrf(root):
         "            self._this = self._this2d = new c_DenseCRF2D(w, h, nlabels)")
 
 def patch_xatlas(root):
+    """修复 xatlas 上游绑定的数组和资源检查。
+
+    Args:
+        root: 上游源码目录。
+    """
     p = root / "src/atlas.cpp"
     replace(p, "#include <array>", "#include <array>\n#include <cmath>\n#include <limits>")
     replace(p, "    m_atlas = xatlas::Create();",
@@ -104,6 +117,11 @@ def patch_xatlas(root):
         "                auto color = chartColors[chartIndex];")
 
 def patch_instant(root):
+    """修复 Instant Meshes 原始包装层输入及文件操作。
+
+    Args:
+        root: 上游源码目录。
+    """
     p = root / "src/bindings.cpp"
     replace(p, "#include <fstream>", "#include <fstream>\n#include <cmath>\n#include <limits>\n#include <iomanip>\n#include <locale>")
     replace(p, "    // Write vertices\n", "    out.imbue(std::locale::classic());\n    out << std::setprecision(std::numeric_limits<float>::max_digits10);\n    // Write vertices\n")
@@ -132,6 +150,11 @@ def patch_instant(root):
     // Create temporary files with RAII cleanup""")
 
 def patch_instant_memory(vendor):
+    """将批处理输入输出改为内存矩阵，保留原始算法。
+
+    Args:
+        vendor: 待修改的源码目录。
+    """
     # Keep upstream batch processing; change only its data I/O boundaries.
     root = vendor / "external/instant-meshes/src"
     replace(root / "batch.h", "bool dominant, bool deterministic);",
@@ -242,7 +265,12 @@ def patch_instant_memory(vendor):
     p.write_text(source, encoding="utf-8")
 
 def patch_instant_cxx20(vendor, scratch):
-    """Migrate scheduler APIs only; keep upstream geometry and optimization."""
+    """迁移旧调度接口至 C++20 兼容的 oneTBB。
+
+    Args:
+        vendor: 待修改的源码目录。
+        scratch: 独立依赖检出目录。
+    """
     root = vendor / "external/instant-meshes"
     tbb = vendor / "external/oneTBB"
     # Export the pinned commit without copying Git's read-only pack files.
@@ -447,6 +475,11 @@ endif()
 """, encoding="utf-8")
 
 def patch_lkh(root):
+    """修复 LKH 构建、整数溢出及错误传播。
+
+    Args:
+        root: 上游源码目录。
+    """
     # Modern scikit-build-core rejects the old non-PEP-621 project.url key.
     replace(root / "pyproject.toml", 'url = "https://github.com/fikisipi/elkai"\n', "")
     # Alpha values may subtract INT_MIN (the upstream Beta sentinel).
@@ -541,9 +574,16 @@ PATCHES = {"densecrf": patch_densecrf, "instant_meshes": patch_instant,
            "xatlas": patch_xatlas, "lkh": patch_lkh}
 
 def run(*args, cwd=None):
+    """执行外部命令，失败立即抛出异常。
+
+    Args:
+        args: 命令及参数。
+        cwd: 可选工作目录。
+    """
     subprocess.run(args, cwd=cwd, check=True)
 
 def main():
+    """解析参数、准备固定源码并按请求构建或暂存。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=[*SOURCES, "all"])
     parser.add_argument("--workspace", type=Path, required=True)

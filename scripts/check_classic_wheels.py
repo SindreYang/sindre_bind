@@ -1,9 +1,14 @@
-"""Reject incomplete distribution wheels, including missing native runtimes."""
+"""检查正式 wheel 包含四库原生扩展、动态依赖及许可。"""
 from pathlib import Path, PurePosixPath
 import sys
 from zipfile import ZipFile
 
 def check(path):
+    """检查单个 wheel 内容，缺失时终止。
+
+    Args:
+        path: wheel 文件路径。
+    """
     with ZipFile(path) as wheel:
         names = [PurePosixPath(n) for n in wheel.namelist()]
         for module in ("_densecrf", "_instant_meshes", "_lkh", "_xatlas"):
