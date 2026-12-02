@@ -118,3 +118,16 @@ python -X faulthandler tests/meshfix_stress.py real --input case.npz --operation
 MeshFix 的内部文件扩展名比较函数仅改为接收 const char*，并以 unsigned char 调用 tolower；不修改网格算法、公开 Python API 或全库 C++20/MSVC 发布策略。完整 Windows CPython 3.12–3.14 wheel 仍需全部通过。
 
 SRMP 同机 A/B 基准：`python benchmarks/native_benchmark.py --methods srmp srmp_general --sizes 1000 10000 100000 --repeats 3 --output benchmark.json`。两条路径使用相同输入、原生求解器、编译器与机器；分别测量批量成对入口与旧逐因子入口，报告 SRMP_COMPARISON（能量一致、速度比和峰值进程 RSS）。默认 CI 性能矩阵自动包含两条路径。结果以实际日志为准，不以跨 runner 的时间直接宣称加速。
+
+## Crypto 文件可靠性
+
+- 密文 v1、AES-256-GCM 和 Scrypt 参数保持不变。
+- 文件入口只接受普通文件；输入可通过符号链接读取，输出符号链接及输入/输出硬链接别名被拒绝。
+- 自动识别和加解密使用同一个打开的文件；通过句柄元数据检查大小、修改时间和状态变更时间，通过路径设备号与文件索引检查源身份。
+  路径时间戳不参与身份比较，避免 Windows `stat()` 与 `fstat()` 精度差异造成误报。这是尽力检测并发修改，不是文件锁或文件系统事务；调用方仍应保证输入稳定。
+- 单次 v1 文件明文大小上限为 64 GiB 减 32 字节；继续使用 1 MiB 分块。
+- 正常异常时清理临时文件并保留已有目标文件。强制终止、系统崩溃仍可能留下
+  .sbcr-*.tmp 文件，解密时可能含明文。使用受信任目录，禁止盲目清理其他活动进程的临时文件。
+- 不协调多个进程或线程同时写同一个目标路径；成功提交的后写入者覆盖先写入者。
+- 原子替换并不承诺断电后的目录元数据持久化，也不防御恶意进程修改目录。
+
