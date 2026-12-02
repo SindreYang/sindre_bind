@@ -66,7 +66,7 @@ def case(method, size, repeats):
             return {'energy':float(r.energy)}
         count=target.size
     else:
-        from sindre_bind import gco
+        from sindre_bind.optimization import gco
         count=size
         target=rng.integers(0,2,size,dtype=np.int64)
         unary=np.column_stack((target*20,(1-target)*20))

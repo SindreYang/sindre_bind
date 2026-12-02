@@ -2,8 +2,8 @@
 import itertools
 import numpy as np
 import pytest
-from sindre_bind import gco
-from sindre_bind.gco.gco import GCO as Native
+from sindre_bind.optimization import gco
+from sindre_bind.optimization.gco.gco import GCO as Native
 
 
 def brute_energy(labels, unary, edges, weights, smooth):
@@ -220,7 +220,7 @@ def test_callback_reentrant_mutation_is_rejected(algorithm):
     code = '''
 """隔离验证 GCO 回调期间禁止重入修改。"""
 import numpy as np
-from sindre_bind.gco.gco import GCO
+from sindre_bind.optimization.gco.gco import GCO
 g=GCO(3,2)
 g.set_data_cost(np.array([[3,0],[0,3],[3,0]]))
 g.set_neighbor_pair(0,1,1)

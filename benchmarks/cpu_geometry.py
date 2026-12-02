@@ -35,25 +35,25 @@ def run(case,size,threads,repeats):
     """
     import numpy as np
     if case=="pymcubes":
-        from sindre_bind import pymcubes as m
+        from sindre_bind.geometry import pymcubes as m
         x,y,z=np.ogrid[-1:1:complex(0,size),-1:1:complex(0,size),-1:1:complex(0,size)]
         data=(x*x+y*y+z*z-.64).astype(np.float32)
         call=lambda:m.marching_cubes(data,0.)
     elif case=="inpaint":
-        from sindre_bind import mesh_inpaint as m
+        from sindre_bind.geometry import mesh_inpaint as m
         v,f=grid(int(np.sqrt(size)))
         a=np.zeros((len(v),16),np.float32); a[::100]=1
         known=np.zeros(len(v),bool); known[::100]=True
         call=lambda:m.inpaint_vertex_attributes(v,f,a,known)
     elif case in ("backproject","backproject_highdim"):
-        from sindre_bind import rasterizer as m
+        from sindre_bind.geometry import rasterizer as m
         v,f=grid(224,True)
         result=m.rasterize(v,f,size,size,threads=threads)
         channels=256 if case=="backproject_highdim" else 16
         image=np.ones((size,size,channels),np.float32)
         call=lambda:m.project_to_mesh(result,f,image,len(v),threads=threads)
     else:
-        from sindre_bind import rasterizer as m
+        from sindre_bind.geometry import rasterizer as m
         v,f=grid(224,True)
         call=lambda:m.rasterize(v,f,size,size,threads=threads)
     times=[]

@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from sindre_bind.voxelize import voxelize_surface
+from sindre_bind.geometry.voxelize import voxelize_surface
 
 
 def test_triangle_inside_one_voxel():

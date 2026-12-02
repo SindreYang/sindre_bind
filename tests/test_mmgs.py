@@ -1,7 +1,7 @@
 """MMGS 曲面重网格化、特征约束和低内存安全测试。"""
 import numpy as np
 import pytest
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 
 
 @pytest.fixture
@@ -89,7 +89,7 @@ def test_repeat_and_host_signal_in_subprocess():
     code = """
 '''独立验证 MMGS 调用不会改变宿主信号处理器。'''
 import numpy as np, signal, os
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 n=7
 x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
 v=np.column_stack((x.ravel(),y.ravel(),np.zeros(n*n)))
@@ -151,7 +151,7 @@ def test_stress_subprocess(scenario,capsys):
 import json, os, sys, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 
 def grid(n):
     '''创建规则曲面网格。
@@ -252,7 +252,7 @@ def test_low_memory_refinement_subprocess(budget,capsys):
     code=r"""
 import sys
 import numpy as np
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 n=75
 x,y=np.meshgrid(np.linspace(0,1,n),np.linspace(0,1,n))
 v=np.column_stack((x.ravel(),y.ravel(),.1*np.sin(x.ravel()*7)*np.cos(y.ravel()*7)))

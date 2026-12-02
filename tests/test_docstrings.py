@@ -10,25 +10,28 @@ import pytest
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 MODULES = {
     "sindre_bind": (),
-    "sindre_bind.densecrf": ("DenseCRF",),
-    "sindre_bind._densecrf": ("DenseCRF",),
-    "sindre_bind.instant_meshes": ("remesh",),
-    "sindre_bind._instant_meshes": ("remesh",),
-    "sindre_bind.lkh": ("solve_tsp",),
-    "sindre_bind._lkh": ("solve_problem",),
-    "sindre_bind.xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions"),
-    "sindre_bind._xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions", "Chart"),
-    "sindre_bind.pymcubes": ("marching_cubes", "smooth", "smooth_constrained", "smooth_gaussian", "signed_distance_function"),
-    "sindre_bind._pymcubes": ("marching_cubes",),
-    "sindre_bind.mesh_inpaint": ("inpaint_vertex_attributes", "inpaint_face_attributes", "inpaint_labels", "inpaint_probabilities", "inpaint_texture", "inpaint_vertex_colors"),
-    "sindre_bind._mesh_inpaint": ("inpaint", "inpaint_labels", "from_texture"),
-    "sindre_bind.rasterizer": ("RasterResult", "rasterize", "interpolate", "project_to_mesh", "fuse_multiview", "render_multiview", "bake_attributes", "bake_texture", "rasterize_batch"),
-    "sindre_bind._rasterizer": ("rasterize", "accumulate_pixels"),
+    "sindre_bind.geometry": (),
+    "sindre_bind.geometry.voxelize": ("voxelize_surface",),
+    "sindre_bind.geometry._libvoxelize": ("voxelize_surface",),
+    "sindre_bind.optimization.densecrf": ("DenseCRF",),
+    "sindre_bind.optimization._densecrf": ("DenseCRF",),
+    "sindre_bind.geometry.instant_meshes": ("remesh",),
+    "sindre_bind.geometry._instant_meshes": ("remesh",),
+    "sindre_bind.optimization.lkh": ("solve_tsp",),
+    "sindre_bind.optimization._lkh": ("solve_problem",),
+    "sindre_bind.geometry.xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions"),
+    "sindre_bind.geometry._xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions", "Chart"),
+    "sindre_bind.geometry.pymcubes": ("marching_cubes", "smooth", "smooth_constrained", "smooth_gaussian", "signed_distance_function"),
+    "sindre_bind.geometry._pymcubes": ("marching_cubes",),
+    "sindre_bind.geometry.mesh_inpaint": ("inpaint_vertex_attributes", "inpaint_face_attributes", "inpaint_labels", "inpaint_probabilities", "inpaint_texture", "inpaint_vertex_colors"),
+    "sindre_bind.geometry._mesh_inpaint": ("inpaint", "inpaint_labels", "from_texture"),
+    "sindre_bind.geometry.rasterizer": ("RasterResult", "rasterize", "interpolate", "project_to_mesh", "fuse_multiview", "render_multiview", "bake_attributes", "bake_texture", "rasterize_batch"),
+    "sindre_bind.geometry._rasterizer": ("rasterize", "accumulate_pixels"),
     "sindre_bind.crypto": ("Crypto",),
-    "sindre_bind.meshfix": ("MeshFix", "mesh_fix"),
-    "sindre_bind.meshfix.meshfix": ("MeshFix",),
-    "sindre_bind.mmgs": ("remesh",),
-    "sindre_bind.mmgs._mmgs": ("remesh",),
+    "sindre_bind.geometry.meshfix": ("MeshFix", "mesh_fix"),
+    "sindre_bind.geometry.meshfix.meshfix": ("MeshFix",),
+    "sindre_bind.geometry.mmgs": ("remesh",),
+    "sindre_bind.geometry.mmgs._mmgs": ("remesh",),
     "sindre_bind.optimization": ("GraphCut", "OptimizationResult"),
     "sindre_bind.optimization.gco": ("GCO", "PyGcoError", "ShapeMismatchError",
         "DataTypeNotSupportedError", "IndexOutOfBoundError", "cut_general_graph",
@@ -70,7 +73,7 @@ def test_runtime_docstrings(module_name):
     classic = module_name.rsplit(".", 1)[-1].lstrip("_")
     if classic in {"densecrf", "instant_meshes", "lkh"}:
         import os
-        if importlib.util.find_spec("sindre_bind._" + classic) is None:
+        if importlib.util.find_spec("sindre_bind." + ("geometry" if classic == "instant_meshes" else "optimization") + "._" + classic) is None:
             if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
                 pytest.fail("required backend is missing: " + classic)
             pytest.skip("optional backend not staged: " + classic)

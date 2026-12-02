@@ -5,9 +5,13 @@ Python 与 C++ 混合工具库，提供网格修复、图割优化、CPU 几何�
 支持 Windows / Linux 64 位；CI 构建和测试 CPython 3.12、3.13、3.14 的 x64 安装包。
 不提供自由线程 Python、32 位或 macOS 安装包。
 
+## 目录结构
+
+详见 [目录结构](docs/目录结构.md) 与 [2.0 迁移指南](docs/2.0版本迁移.md)。
+
 ## 开发原则
 
-C++20、Clang 优先开发、稳定与不崩溃优先；算法正确性和原生进程安全是验收门槛。正式发布按平台固定工具链。全库自行维护且支持注释的文件必须有中文文件头；所有具名函数和类（含私有及内部实现）必须有 Google 风格中文文档，Python 原生导出也必须提供中文运行时 docstring。详见 [项目开发原则](docs/design-principles.md) 和 [注释规范](docs/comment-style.md)。
+C++20、Clang 优先开发、稳定与不崩溃优先；算法正确性和原生进程安全是验收门槛。正式发布按平台固定工具链。全库自行维护且支持注释的文件必须有中文文件头；所有具名函数和类（含私有及内部实现）必须有 Google 风格中文文档，Python 原生导出也必须提供中文运行时 docstring。详见 [项目开发原则](docs/开发原则.md) 和 [注释规范](docs/中文注释规范.md)。
 
 ## 安装
 
@@ -28,7 +32,8 @@ python -m pytest tests -q
 模块独立按需导入：
 
 ```python
-from sindre_bind import crypto, meshfix, optimization, voxelize
+from sindre_bind import crypto, optimization
+from sindre_bind.geometry import meshfix, voxelize
 from sindre_bind.optimization import gco
 ```
 
@@ -47,7 +52,7 @@ python examples/quickstart.py
 
 ```python
 import numpy as np
-from sindre_bind.meshfix import MeshFix
+from sindre_bind.geometry.meshfix import MeshFix
 
 vertices = np.array([[0,0,0], [1,0,0], [0,1,0], [0,0,1]], dtype=float)
 faces = np.array([[0,2,1], [0,1,3], [1,2,3]], dtype=np.int64)
@@ -99,7 +104,7 @@ result = GraphCut(unary, edges, weights, smooth).solve(method="gco")
 print(result.labels, result.energy, result.elapsed_time)
 ```
 
-旧导入路径 `sindre_bind.gco` 仍指向同一原生实现，避免影响现有使用者。
+2.0 起唯一入口为 `sindre_bind.optimization.gco`，旧顶层导入路径已移除。
 统一成对优化接口支持 GCO、TRW-S、QPBO、LSA-TR 与 SRMP；其他求解器不接受未实现的方法名，也不会自动回退。
 TRW-S 支持非度量和非对称成对代价，直接使用浮点代价并返回能量下界：
 
@@ -111,7 +116,7 @@ print(result.labels, result.energy, result.lower_bound)
 QPBO 未确定标签为 -1，部分解的 energy 为 None；LSA-TR 支持完整二值近似解与初始标签。
 
 结果能量按原始输入计算；未提供的下界、迭代次数和收敛状态为 `None`。
-详见 [优化算法架构与候选](docs/optimization.md)。
+详见 [优化算法架构与候选](docs/优化算法.md)。
 
 ## 加密
 
@@ -143,19 +148,19 @@ crypt.decrypt_file('model.enc', 'model-restored.onnx')
 - 推送与版本一致的 `v*` 标签：构建测试通过后创建 GitHub Release，附带 wheels 和 sdist。
 - PyPI 发布默认关闭。配置 Trusted Publisher、`pypi` 环境及仓库变量 `PYPI_PUBLISH_ENABLED=true` 后启用。
 
-详见 [开发与发布](docs/development.md) 、[升级说明](docs/migration-1.1.md) 和 [MeshFix 迁移](docs/migration-meshfix.md)。
+详见 [开发与发布](docs/开发与发布.md) 、[升级说明](docs/1.1版本迁移.md) 和 [MeshFix 迁移](docs/MeshFix迁移.md)。
 
-第三方源码沿用各自文件中的许可声明，见 `src/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。
+第三方源码沿用各自文件中的许可声明，见 `src/geometry/meshfix` 与 `src/optimization/gco/src/GCO_README.TXT`。
 
 ## MMGS surface remeshing
 
 ```python
-from sindre_bind import mmgs
+from sindre_bind.geometry import mmgs
 vertices, faces = mmgs.remesh(vertices, faces, hmin=0.05, hmax=0.5, hausd=0.02,
                               feature_angle=30, anisotropic=True)
 ```
 
-Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/mmgs/UPSTREAM.md).
+Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric. Only MMGS is built, no additional Python runtime dependencies. See [build and upstream notes](src/geometry/mmgs/UPSTREAM.md).
 
 ## CPU 几何与属性处理（学习研究）
 
@@ -163,11 +168,11 @@ Optional fixed_vertices, feature_edges, required_edges and scalar/tensor metric.
 - `mesh_inpaint`：连续顶点/面属性、离散标签、概率及 UV 顶点采样补全。
 - `rasterizer`：CPU 光栅化、深度/法线/属性图、二维特征反投影、多视图融合、UV 烘焙与批处理。
 
-三者不依赖 CUDA、PyTorch 或 OpenGL；平滑外的基础功能不需要 SciPy。源码及研究使用限制见 [CPU 几何模块](docs/cpu-geometry.md)。
+三者不依赖 CUDA、PyTorch 或 OpenGL；平滑外的基础功能不需要 SciPy。源码及研究使用限制见 [CPU 几何模块](docs/CPU几何算法.md)。
 
 ```python
 import numpy as np
-from sindre_bind import pymcubes
+from sindre_bind.geometry import pymcubes
 x,y,z = np.ogrid[-1:1:64j,-1:1:64j,-1:1:64j]
 vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
     spacing=(2/63,)*3, origin=(-1.,)*3)
@@ -179,7 +184,7 @@ vertices, faces = pymcubes.sdf_to_mesh(x*x+y*y+z*z-0.64,
 
 ```python
 import numpy as np
-from sindre_bind import voxelize
+from sindre_bind.geometry import voxelize
 
 vertices = np.array([[0.1, 0.1, 0.5], [0.9, 0.1, 0.5], [0.1, 0.9, 0.5]])
 faces = np.array([[0, 1, 2]], dtype=np.int64)
@@ -188,4 +193,4 @@ indices = voxelize.voxelize_surface(
 )
 ```
 
-默认返回排序去重的稀疏体素索引；`return_dense=True` 同时返回三维 bool 占用网格。此接口只做表面体素化，不填充内部、不修复自相交，也不推断水密性。算法来源、MIT 许可和资源限制见 [体素化说明](docs/voxelize.md) 与 `src/libvoxelize/UPSTREAM.md`。
+默认返回排序去重的稀疏体素索引；`return_dense=True` 同时返回三维 bool 占用网格。此接口只做表面体素化，不填充内部、不修复自相交，也不推断水密性。算法来源、MIT 许可和资源限制见 [体素化说明](docs/表面体素化.md) 与 `src/geometry/voxelize/UPSTREAM.md`。

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import mcubes as upstream
 import numpy as np
-from sindre_bind import pymcubes as native
+from sindre_bind.geometry import pymcubes as native
 
 def compare(volume,level):
     """比较相同阈值下的顶点和面索引。

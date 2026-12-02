@@ -11,7 +11,7 @@ import sys
 import time
 
 import numpy as np
-from sindre_bind.meshfix import MeshFix
+from sindre_bind.geometry.meshfix import MeshFix
 
 
 def tetra():

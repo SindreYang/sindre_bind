@@ -32,3 +32,16 @@ option(SINDRE_BUILD_TOUCH_EXPAND "Build TouchExpand narrow-band grid research op
 if(SINDRE_BUILD_TOUCH_EXPAND)
   add_subdirectory(touch_expand)
 endif()
+
+# 经典优化后端仅在固定源码已准备时默认启用。
+foreach(_backend IN ITEMS densecrf lkh)
+  string(TOUPPER "${_backend}" _upper)
+  set(_default OFF)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_backend}/vendor")
+    set(_default ON)
+  endif()
+  option(SINDRE_BUILD_${_upper} "Build bundled ${_backend}" ${_default})
+  if(SINDRE_BUILD_${_upper})
+    add_subdirectory(${_backend})
+  endif()
+endforeach()

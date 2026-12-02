@@ -1,0 +1,62 @@
+# 构建独立 MMGS 原生扩展及固定上游依赖。
+# Build only official MMGS, without CLI installation or optional libraries.
+include(FetchContent)
+set(BUILD MMGS CACHE STRING "MMG variant" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(LIBMMGS_STATIC ON CACHE BOOL "" FORCE)
+set(LIBMMGS_SHARED OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(USE_SCOTCH OFF CACHE STRING "" FORCE)
+set(USE_ELAS OFF CACHE STRING "" FORCE)
+set(USE_VTK OFF CACHE STRING "" FORCE)
+set(USE_POINTMAP OFF CACHE BOOL "" FORCE)
+set(MMG5_INT int32_t CACHE STRING "" FORCE)
+FetchContent_Declare(sindre_mmg
+  GIT_REPOSITORY https://github.com/MmgTools/mmg.git
+  GIT_TAG 4d8232c8aebfed877935d75d4d4a67e850962422
+  GIT_SUBMODULES ""
+  SOURCE_SUBDIR _sindre_manual_subdirectory)
+# 完整源码包内含固定 MMG 版本，无需重新联网。
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/src/mmgs/libmmgs.c")
+  set(FETCHCONTENT_SOURCE_DIR_SINDRE_MMG "${CMAKE_CURRENT_SOURCE_DIR}/vendor")
+endif()
+FetchContent_MakeAvailable(sindre_mmg)
+# Patch a build-local copy, not the original source override.
+set(mmg_src "${CMAKE_CURRENT_BINARY_DIR}/upstream")
+file(COPY "${sindre_mmg_SOURCE_DIR}/" DESTINATION "${mmg_src}" PATTERN ".git" EXCLUDE)
+set(libfile "${mmg_src}/src/mmgs/libmmgs.c")
+file(READ "${libfile}" mmg_impl)
+# Fail if the pinned source no longer matches the expected integration patch.
+string(REGEX MATCHALL "signal[(]SIG[A-Z]+,MMG5_excfun[)]" original_hooks "${mmg_impl}")
+list(LENGTH original_hooks hook_count)
+if(NOT hook_count EQUAL 12)
+  message(FATAL_ERROR "Unexpected MMGS signal hook count: ${hook_count}")
+endif()
+foreach(sig SIGABRT SIGFPE SIGILL SIGSEGV SIGTERM SIGINT)
+  string(REPLACE "signal(${sig},MMG5_excfun);" "/* signal ownership stays with host */" mmg_impl "${mmg_impl}")
+endforeach()
+file(WRITE "${libfile}" "${mmg_impl}")
+# The shared return macro also resets host signal dispositions to SIG_DFL.
+set(common_header "${mmg_src}/src/common/mmgcommon_private.h")
+file(READ "${common_header}" common_impl)
+string(REGEX MATCHALL "signal[(]SIG[A-Z]+,SIG_DFL[)]" default_hooks "${common_impl}")
+list(LENGTH default_hooks default_count)
+if(NOT default_count EQUAL 6)
+  message(FATAL_ERROR "Unexpected MMGS signal reset count: ${default_count}")
+endif()
+foreach(sig SIGABRT SIGFPE SIGILL SIGSEGV SIGTERM SIGINT)
+  # Preserve the trailing macro continuation and the rest of the return macro.
+  string(REPLACE "signal(${sig},SIG_DFL);" "/* host retains signal disposition */" common_impl "${common_impl}")
+endforeach()
+file(WRITE "${common_header}" "${common_impl}")
+include("${CMAKE_CURRENT_SOURCE_DIR}/failure_paths.cmake")
+add_subdirectory("${mmg_src}" "${CMAKE_CURRENT_BINARY_DIR}/mmg-build" EXCLUDE_FROM_ALL)
+if(NOT TARGET libmmgs_a OR TARGET libmmg2d_a OR TARGET libmmg3d_a)
+  message(FATAL_ERROR "Expected only MMGS static target")
+endif()
+pybind11_add_module(_mmgs wrapper.cpp)
+target_compile_features(_mmgs PRIVATE cxx_std_20)
+target_link_libraries(_mmgs PRIVATE libmmgs_a)
+add_dependencies(_mmgs libmmgs_a)
+install(TARGETS _mmgs LIBRARY DESTINATION sindre_bind/geometry/mmgs RUNTIME DESTINATION sindre_bind/geometry/mmgs)
+install(FILES LICENSE.mmgpy UPSTREAM.md "${mmg_src}/LICENSE" "${mmg_src}/COPYING" "${mmg_src}/COPYING.LESSER" DESTINATION sindre_bind/geometry/mmgs)

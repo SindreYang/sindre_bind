@@ -30,7 +30,7 @@ jobs:
           for path in paths:
               before = subprocess.check_output(["git", "show", f"{base}:{path}"]).decode()
               # 源码生成器随后新增 C/C++ 运行时文档字符串，单独对已审计的纯注释提交比较 AST。
-              current = subprocess.check_output(["git", "show", f"{documented}:{path}"]).decode() if path in {"scripts/classic_backends.py", "benchmarks/classic_benchmark.py"} else Path(path).read_text(encoding="utf-8")
+              current = subprocess.check_output(["git", "show", f"{documented}:{path}"]).decode()
               _, failures = check_python(path, current, before)
               errors.extend(failures)
           assert not errors, errors

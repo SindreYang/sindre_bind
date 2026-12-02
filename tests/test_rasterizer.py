@@ -1,7 +1,7 @@
 """CPU 几何模块功能与异常边界回归测试。"""
 import numpy as np
 import pytest
-from sindre_bind import rasterizer as r
+from sindre_bind.geometry import rasterizer as r
 
 V=np.array([[-1,-1,0,1],[1,-1,0,1],[-1,1,0,1]],np.float64)
 F=np.array([[0,1,2]],np.int64)
@@ -99,7 +99,7 @@ def test_native_malformed_subprocess():
     import subprocess,sys
     subprocess.run([sys.executable,"-c", """
 import numpy as np
-from sindre_bind import _rasterizer as r
+from sindre_bind.geometry import _rasterizer as r
 v=np.zeros((3,4)); v[:,3]=1
 for f in (np.array([[0,1,3]],np.int64),np.array([[0,-1,2]],np.int64),np.array([0,1,2],np.int64)):
     try: r.rasterize(v,f,16,16,1,256)

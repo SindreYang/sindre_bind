@@ -4,12 +4,12 @@ import os
 import numpy as np
 import pytest
 
-if importlib.util.find_spec("sindre_bind._lkh") is None:
+if importlib.util.find_spec("sindre_bind.optimization._lkh") is None:
     if os.environ.get("SINDRE_REQUIRE_LKH") == "1":
         raise RuntimeError("required LKH native extension is missing")
     pytest.skip("LKH research sources not staged", allow_module_level=True)
 
-from sindre_bind import lkh
+from sindre_bind.optimization import lkh
 
 def test_tsp_and_atsp():
     """验证已知最优小规模路径。"""

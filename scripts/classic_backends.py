@@ -429,7 +429,7 @@ def patch_instant_cxx20(vendor, scratch):
     data = data[i:]
     data = data.replace("_pyinstantmeshes", "_instant_meshes")
     data = data.replace("PRIVATE tbb_static", "PRIVATE TBB::tbb")
-    data = data.replace("DESTINATION pyinstantmeshes", "DESTINATION sindre_bind")
+    data = data.replace("DESTINATION pyinstantmeshes", "DESTINATION sindre_bind/geometry")
     prefix = """# Imported core, native C++20, modern oneTBB.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -472,10 +472,10 @@ install(FILES external/oneTBB/LICENSE.txt DESTINATION sindre_bind/licenses/oneTB
 file(GLOB EIGEN_LICENSES "${CMAKE_CURRENT_SOURCE_DIR}/external/eigen/COPYING.*")
 install(FILES ${EIGEN_LICENSES} DESTINATION sindre_bind/licenses/eigen)
 if(WIN32)
-  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind)
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind/geometry)
 else()
   set_target_properties(_instant_meshes PROPERTIES INSTALL_RPATH "$ORIGIN")
-  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind RENAME "$<TARGET_SONAME_FILE_NAME:tbb>")
+  install(FILES "$<TARGET_FILE:tbb>" DESTINATION sindre_bind/geometry RENAME "$<TARGET_SONAME_FILE_NAME:tbb>")
 endif()
 """, encoding="utf-8")
 
@@ -608,7 +608,7 @@ def main():
         run("git", "submodule", "update", "--init", "--recursive", cwd=root)
         PATCHES[name](root)
         if (args.stage_lkh or args.stage_native) and name == "lkh":
-            vendor = Path(__file__).resolve().parents[1] / "src/lkh/vendor"
+            vendor = Path(__file__).resolve().parents[1] / "src/optimization/lkh/vendor"
             if vendor.exists():
                 raise FileExistsError(f"Use a clean source tree: {vendor}")
             shutil.copytree(root / "LKH-3.0.8/SRC", vendor / "SRC")
@@ -623,7 +623,7 @@ def main():
             replace(p, '    "_lkh",\n    "",', '    "_lkh",\n    "LKH 旅行商求解原生模块。",')
             replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
         if args.stage_native and name in ("densecrf", "instant_meshes"):
-            vendor = Path(__file__).resolve().parents[1] / "src" / name / "vendor"
+            vendor = Path(__file__).resolve().parents[1] / "src" / ("geometry" if name == "instant_meshes" else "optimization") / name / "vendor"
             if vendor.exists():
                 raise FileExistsError(f"Use a clean source tree: {vendor}")
             if name == "densecrf":

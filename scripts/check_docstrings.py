@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 EXCLUDED = (
     "/vendor/", "/third_party/", "/third-party/", "/upstream/",
-    "src/meshfix/src/", "src/meshfix/include/", "src/optimization/gco/src/",
+    "src/geometry/meshfix/src/", "src/geometry/meshfix/include/", "src/optimization/gco/src/",
 )
 
 

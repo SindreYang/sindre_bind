@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "sindre_bind"
-version = "1.1.0"
+version = "2.0.0"
 description = "Validated C++20 Python bindings for graph optimization, mesh repair, CPU geometry, and authenticated encryption"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -30,7 +30,7 @@ Issues = "https://github.com/SindreYang/sindre_bind/issues"
 minimum-version = "0.10"
 cmake.build-type = "Release"
 wheel.packages = ["python/sindre_bind"]
-sdist.include = ["/CMakeLists.txt", "/src/**", "/python/**/*.py", "/tests/*.py", "/docs/**", "/examples/*.py", "/examples/*.md", "/README.md", "/pyproject.toml"]
+sdist.include = ["/CMakeLists.txt", "/src/**", "/python/**/*.py", "/tests/*.py", "/docs/**", "/examples/*.py", "/examples/*.md", "/benchmarks/*.py", "/README.md", "/pyproject.toml"]
 sdist.exclude = ["outputs/**", "dist/**", "build/**", ".github/**", ".pytest_cache/**", "**/__pycache__/**", "**/*.pyc"]
 
 [tool.scikit-build.env]

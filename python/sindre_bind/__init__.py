@@ -1,8 +1,8 @@
 """Python 与 C++ 工具库的惰性加载入口。"""
 from importlib import import_module
 
-__version__ = '1.1.0'
-__all__ = ['crypto', 'optimization', 'gco', 'meshfix', 'mmgs', 'pymcubes', 'mesh_inpaint', 'rasterizer', 'xatlas', 'lkh', 'densecrf', 'instant_meshes', 'voxelize']
+__version__ = '2.0.0'
+__all__ = ['crypto', 'geometry', 'optimization']
 
 
 def __getattr__(name):

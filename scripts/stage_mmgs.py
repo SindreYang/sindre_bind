@@ -6,7 +6,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 source = Path(sys.argv[1]).resolve() / "mmg-source"
-vendor = root / "src/mmgs/vendor"
+vendor = root / "src/geometry/mmgs/vendor"
 if vendor.exists():
     raise FileExistsError(f"Use a clean source tree: {vendor}")
 source.parent.mkdir(parents=True, exist_ok=True)
