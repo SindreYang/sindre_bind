@@ -30,7 +30,7 @@ Issues = "https://github.com/SindreYang/sindre_bind/issues"
 minimum-version = "0.10"
 cmake.build-type = "Release"
 wheel.packages = ["python/sindre_bind"]
-sdist.include = ["/CMakeLists.txt", "/src/**", "/python/**/*.py", "/tests/*.py", "/docs/**", "/examples/*.py", "/examples/*.md", "/README.md", "/pyproject.toml"]
+sdist.include = ["/CMakeLists.txt", "/src/**", "/python/**/*.py", "/tests/*.py", "/docs/**", "/examples/*.py", "/examples/*.md", "/benchmarks/*.py", "/README.md", "/pyproject.toml"]
 sdist.exclude = ["outputs/**", "dist/**", "build/**", ".github/**", ".pytest_cache/**", "**/__pycache__/**", "**/*.pyc"]
 
 [tool.scikit-build.env]

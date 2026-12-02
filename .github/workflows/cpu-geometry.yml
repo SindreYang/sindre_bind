@@ -3,9 +3,14 @@ name: CPU geometry acceptance
 on:
   pull_request:
     paths:
-      - 'src/pymcubes/**'
-      - 'src/libvoxelize/**'
-      - 'src/hunyuan_cpu/**'
+      - 'src/geometry/pymcubes/**'
+      - 'src/geometry/voxelize/**'
+      - 'src/geometry/mesh_inpaint/**'
+      - 'src/geometry/rasterizer/**'
+      - 'src/common/**'
+      - 'src/geometry/CMakeLists.txt'
+      - 'src/CMakeLists.txt'
+      - 'python/sindre_bind/geometry/**'
       - 'python/sindre_bind/pymcubes.py'
       - 'python/sindre_bind/voxelize.py'
       - 'python/sindre_bind/_pymcubes_smoothing.py'
@@ -17,7 +22,7 @@ on:
       - 'tests/test_mesh_inpaint.py'
       - 'tests/test_rasterizer.py'
       - 'benchmarks/cpu_geometry.py'
-      - 'examples/benchmark_voxelize.py'
+      - 'benchmarks/voxelize.py'
       - 'benchmarks/pymcubes_reference.py'
       - 'CMakeLists.txt'
       - '.github/workflows/cpu-geometry.yml'
@@ -76,7 +81,7 @@ jobs:
       - if: matrix.mode == 'clang-release'
         run: python benchmarks/cpu_geometry.py --repeats 3
       - if: matrix.mode == 'clang-release'
-        run: python examples/benchmark_voxelize.py
+        run: python benchmarks/voxelize.py
       - if: matrix.mode == 'clang-release'
         run: python -m pip install 'PyMCubes==0.1.6'
       - if: matrix.mode == 'clang-release'

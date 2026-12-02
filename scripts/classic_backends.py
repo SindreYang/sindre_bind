@@ -608,7 +608,7 @@ def main():
         run("git", "submodule", "update", "--init", "--recursive", cwd=root)
         PATCHES[name](root)
         if (args.stage_lkh or args.stage_native) and name == "lkh":
-            vendor = Path(__file__).resolve().parents[1] / "src/lkh/vendor"
+            vendor = Path(__file__).resolve().parents[1] / "src/optimization/lkh/vendor"
             if vendor.exists():
                 raise FileExistsError(f"Use a clean source tree: {vendor}")
             shutil.copytree(root / "LKH-3.0.8/SRC", vendor / "SRC")
@@ -623,13 +623,13 @@ def main():
             replace(p, '    "_lkh",\n    "",', '    "_lkh",\n    "LKH 旅行商求解原生模块。",')
             replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
         if args.stage_native and name in ("densecrf", "instant_meshes"):
-            vendor = Path(__file__).resolve().parents[1] / "src" / name / "vendor"
+            vendor = Path(__file__).resolve().parents[1] / "src" / ("geometry" if name == "instant_meshes" else "optimization") / name / "vendor"
             if vendor.exists():
                 raise FileExistsError(f"Use a clean source tree: {vendor}")
             if name == "densecrf":
                 shutil.copytree(root / "pydensecrf/densecrf", vendor)
                 shutil.copy2(root / "LICENSE", vendor / "LICENSE.binding")
-                p = vendor / "src/densecrf.cpp"
+                p = vendor / "src/optimization/densecrf.cpp"
                 replace(p, '#include <cmath>', '#include <cmath>\n#include <memory>')
                 replace(p, 'addPairwiseEnergy( new PairwisePotential( features, function, kernel_type, normalization_type ) );',
                     'std::unique_ptr<LabelCompatibility> guard(function);\n'
