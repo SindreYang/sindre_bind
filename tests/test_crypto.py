@@ -1,7 +1,6 @@
 import os
 import struct
 import pytest
-from pathlib import Path
 from types import SimpleNamespace
 from sindre_bind import crypto
 
@@ -129,7 +128,13 @@ def test_write_failure_is_reported(tmp_path, monkeypatch):
     """
     c = crypto.Crypto('key'); src, dst = tmp_path / 'src', tmp_path / 'dst'
     src.write_bytes(b'hello'); dst.write_bytes(b'keep')
-    def fail(*args): raise OSError('disk full')
+    def fail(*args):
+        """模拟磁盘写入失败。
+
+        Args:
+            *args: 传入的调用参数。
+        """
+        raise OSError('disk full')
     monkeypatch.setattr(crypto.os, 'fsync', fail)
     with pytest.raises(OSError, match='disk full'): c.encrypt_file(src, dst)
     assert dst.read_bytes() == b'keep'
@@ -354,7 +359,6 @@ def test_source_path_timestamp_precision_does_not_reject_same_file(tmp_path, mon
         tmp_path: 临时目录。
         monkeypatch: pytest 替换工具。
     """
-    from types import SimpleNamespace
     src = tmp_path / 'src'
     src.write_bytes(b'unchanged')
     original_stat = crypto.Path.stat

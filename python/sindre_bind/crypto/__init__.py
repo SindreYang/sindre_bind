@@ -116,7 +116,7 @@ def _check_source(source, path, info):
         current = path.stat()
     except FileNotFoundError as exc:
         raise OSError('Input file changed during processing') from exc
-    if _signature(current) != expected:
+    if not stat.S_ISREG(current.st_mode) or not os.path.samestat(info, current):
         raise OSError('Input file changed during processing')
 
 
