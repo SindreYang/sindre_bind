@@ -23,7 +23,7 @@ using GridShape = std::array<std::int64_t, 3>;
 
 constexpr std::uint64_t kDefaultCandidateBudget = 10'000'000;
 constexpr std::uint64_t kDefaultDenseBudget = 100'000'000;
-constexpr std::int64_t kMaxExactFloatIndex = 1LL << 23;
+constexpr std::int64_t kMaxGridIndex = 1LL << 23;
 
 // 将三维网格索引编码为连续 uint64 键，便于去重和排序。
 // Args:
@@ -43,12 +43,12 @@ std::uint64_t encode_index(const GridShape& index, const GridShape& shape) {
 // Returns:
 //   网格体素总数。
 // Raises:
-//   py::value_error: 尺寸非正、超过 float SAT 精确索引范围或乘积溢出。
+//   py::value_error: 尺寸非正、超过支持的网格坐标范围或乘积溢出。
 std::uint64_t checked_grid_size(const GridShape& shape) {
     std::uint64_t total = 1;
     for (const auto dimension : shape) {
-        if (dimension <= 0 || dimension > kMaxExactFloatIndex) {
-            throw py::value_error("shape 的每个维度必须位于 [1, 2^23]，以保证 float SAT 半体素索引精度");
+        if (dimension <= 0 || dimension > kMaxGridIndex) {
+            throw py::value_error("shape 的每个维度必须位于 [1, 2^23]，以保证 网格坐标范围");
         }
         const auto value = static_cast<std::uint64_t>(dimension);
         if (total > std::numeric_limits<std::uint64_t>::max() / value) {
@@ -87,8 +87,8 @@ bool candidate_bounds(
         if (maximum < 0.0L || minimum > static_cast<long double>(shape[axis])) {
             return false;
         }
-        const long double first = std::ceil(minimum - 1.0L - 1e-7L);
-        const long double last = std::floor(maximum + 1e-7L);
+        const long double first = std::ceil(minimum) - 1.0L;
+        const long double last = std::floor(maximum);
         const long double clipped_first = std::max(0.0L, first);
         const long double clipped_last = std::min(
             static_cast<long double>(shape[axis] - 1), last
@@ -204,7 +204,7 @@ py::object voxelize_surface(
 
     std::vector<std::uint64_t> occupied;
     std::uint64_t tested_candidates = 0;
-    float half_size[3] = {0.5f, 0.5f, 0.5f};
+    double half_size[3] = {0.5, 0.5, 0.5};
 
     {
         py::gil_scoped_release release;
@@ -229,17 +229,17 @@ py::object voxelize_surface(
                 continue;
             }
 
-            std::array<std::array<float, 3>, 3> triangle{};
+            std::array<std::array<double, 3>, 3> triangle{};
             for (int corner = 0; corner < 3; ++corner) {
                 for (int axis = 0; axis < 3; ++axis) {
                     const long double value = local[corner][axis];
-                    if (value > static_cast<long double>(kMaxExactFloatIndex)
-                        || value < -static_cast<long double>(kMaxExactFloatIndex)) {
+                    if (value > static_cast<long double>(kMaxGridIndex)
+                        || value < -static_cast<long double>(kMaxGridIndex)) {
                         throw std::overflow_error(
-                            "与网格相交的三角形超出上游 float SAT 的精确坐标范围"
+                            "与网格相交的三角形超出支持的 SAT 坐标范围"
                         );
                     }
-                    triangle[corner][axis] = static_cast<float>(value);
+                    triangle[corner][axis] = static_cast<double>(value);
                 }
             }
 
@@ -273,10 +273,10 @@ py::object voxelize_surface(
             for (std::int64_t x = lower[0]; x <= upper[0]; ++x) {
                 for (std::int64_t y = lower[1]; y <= upper[1]; ++y) {
                     for (std::int64_t z = lower[2]; z <= upper[2]; ++z) {
-                        float center[3] = {
-                            static_cast<float>(x) + 0.5f,
-                            static_cast<float>(y) + 0.5f,
-                            static_cast<float>(z) + 0.5f,
+                        double center[3] = {
+                            static_cast<double>(x) + 0.5,
+                            static_cast<double>(y) + 0.5,
+                            static_cast<double>(z) + 0.5,
                         };
                         if (triBoxOverlap(
                             center, half_size,

@@ -31,7 +31,7 @@ def voxelize_surface(
         faces: 三角面索引，形状为 (F,3) 的整数数组。
         origin: 体素网格最小角点，有限的 (3,) 坐标。
         voxel_size: 立方体体素边长，必须为有限正数。
-        shape: 三个轴的体素数量，均为 [1,2^23] 范围内的正整数，以保证 float SAT 半体素精度。
+        shape: 三个轴的体素数量，均为 [1,2^23] 范围内的正整数，保留网格坐标资源限制。
         return_dense: True 时同时返回稠密 bool 占用网格。
         max_candidate_tests: 所有三角面允许执行的最大 SAT 候选次数。
         max_dense_voxels: 稠密结果允许分配的最大体素数。
@@ -43,7 +43,7 @@ def voxelize_surface(
     Raises:
         ValueError: 输入形状、索引、网格尺寸或资源预算无效。
         TypeError: 顶点或面索引数据类型不符合要求。
-        OverflowError: 输入坐标转换超出上游 float SAT 算法范围。
+        OverflowError: 输入坐标转换超出支持的 SAT 坐标范围。
     """
     if shape is None:
         raise ValueError("shape 必须指定为三个正整数")

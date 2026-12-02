@@ -136,3 +136,86 @@ def test_resource_budgets_are_enforced():
         voxelize_surface(vertices, faces, shape=(3, 3, 2), max_candidate_tests=1)
     with pytest.raises(ValueError, match="max_dense_voxels"):
         voxelize_surface(vertices, faces, shape=(3, 3, 2), return_dense=True, max_dense_voxels=1)
+
+
+def _exact_triangle_box_overlap(triangle, cell):
+    """通过精确有理数多边形裁剪独立计算三角形与闭体素盒相交。
+
+    Args:
+        triangle: 三个二进制有理数坐标的三角形顶点。
+        cell: 三维整数体素索引。
+
+    Returns:
+        bool: 裁剪后的三角形是否非空。
+    """
+    from fractions import Fraction
+
+    polygon = [tuple(Fraction(float(x)) for x in point) for point in triangle]
+    for axis in range(3):
+        for boundary, sign in ((cell[axis], 1), (cell[axis] + 1, -1)):
+            if not polygon:
+                return False
+            result = []
+            previous = polygon[-1]
+            dp = sign * (previous[axis] - boundary)
+            for current in polygon:
+                dc = sign * (current[axis] - boundary)
+                if (dp >= 0) != (dc >= 0):
+                    ratio = dp / (dp - dc)
+                    result.append(tuple(a + ratio * (b - a) for a, b in zip(previous, current)))
+                if dc >= 0:
+                    result.append(current)
+                previous, dp = current, dc
+            polygon = result
+    return bool(polygon)
+
+
+@pytest.mark.parametrize("delta,expected", [
+    (-2.0**-30, {(0, 0, 0)}),
+    (0.0, {(0, 0, 0), (1, 0, 0)}),
+    (2.0**-30, {(1, 0, 0)}),
+])
+def test_sub_float32_boundary_precision(delta, expected):
+    """验证小于 float32 分辨率的边界偏移不会被当成精确接触。
+
+    Args:
+        delta: 三角面相对体素边界的偏移量。
+        expected: 精确的占用体素集合。
+    """
+    vertices = np.array([[1+delta, .125, .125], [1+delta, .875, .125],
+                         [1+delta, .125, .875]], dtype=np.float64)
+    result = voxelize_surface(vertices, [[0, 1, 2]], shape=(2, 2, 2))
+    assert set(map(tuple, result.tolist())) == expected
+
+
+def test_exact_rational_reference():
+    """使用独立的精确裁剪参考，对照随机三角面逐体素占用结果。"""
+    from itertools import product
+
+    rng = np.random.default_rng(20261202)
+    shape = (4, 4, 4)
+    cells = list(product(range(4), repeat=3))
+    mismatches = 0
+    checked = 0
+    for _ in range(96):
+        triangle = rng.integers(-8, 41, size=(3, 3)).astype(np.float64) / 8
+        if not np.any(np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])):
+            continue
+        expected = {cell for cell in cells if _exact_triangle_box_overlap(triangle, cell)}
+        actual = set(map(tuple, voxelize_surface(triangle, [[0, 1, 2]], shape=shape).tolist()))
+        mismatches += len(expected ^ actual)
+        checked += len(cells)
+    print(f"VOXEL_PRECISION checked={checked} mismatches={mismatches}")
+    assert checked >= 90 * len(cells)
+    assert mismatches == 0
+
+
+def test_sparse_large_index_translation_invariance():
+    """验证大网格索引不会吞掉小数坐标并改变局部几何占用。"""
+    vertices = np.array([[.125, .125, .125], [2.03125, .125, .125],
+                         [.125, 2.03125, .125]], dtype=np.float64)
+    faces = [[0, 1, 2]]
+    ref = voxelize_surface(vertices, faces, shape=(4, 4, 4))
+    shift = np.array([4_000_000, 0, 0], dtype=np.int64)
+    shifted = voxelize_surface(vertices + shift, faces, shape=(4_000_004, 4, 4))
+    np.testing.assert_array_equal(shifted - shift, ref)
