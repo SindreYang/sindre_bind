@@ -8,3 +8,8 @@ target_include_directories(_lkh PRIVATE vendor/SRC/INCLUDE)
 target_compile_definitions(_lkh PRIVATE TWO_LEVEL_TREE PYTHON_ERR_HANDLE)
 install(TARGETS _lkh DESTINATION sindre_bind)
 install(FILES vendor/LICENSE DESTINATION sindre_bind/licenses/lkh)
+
+# 原生 CPython 导出文档使用 UTF-8，不受 Windows 本地代码页影响。
+if(MSVC)
+  target_compile_options(_lkh PRIVATE /utf-8)
+endif()

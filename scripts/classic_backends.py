@@ -262,6 +262,11 @@ def patch_instant_memory(vendor):
     # Do not expose the old file wrapper in the integrated module.
     i = source.index('    m.def("remesh_file",')
     source = source[:i] + "}\n"
+    # 保留签名及默认值，只替换原生运行时文档。
+    source = source.replace("Python bindings for Instant Meshes - fast automatic retopology", "Instant Meshes 内存重网格原生模块。")
+    begin = source.index('R"pbdoc(', source.index('m.def("remesh",'))
+    end = source.index(')pbdoc"', begin) + len(')pbdoc"')
+    source = source[:begin] + 'R"pbdoc(\n        基于原始 Instant Meshes 算法重建网格。\n\n        Args:\n            vertices: (N, 3) 有限顶点坐标。\n            faces: 零基三角面或四边形索引。\n            target_vertex_count: 目标顶点数，-1 表示自动。\n            target_face_count: 目标面数，-1 表示自动。\n            target_edge_length: 目标边长，-1 表示自动。\n            rosy: 方向场对称类型，4 或 6。\n            posy: 位置场对称类型，3 或 4。\n            crease_angle: 折痕角度阈值，单位为度，-1 表示禁用。\n            extrinsic: 是否使用外在模式。\n            align_to_boundaries: 是否对齐边界。\n            smooth_iterations: 非负平滑次数。\n            knn_points: 正整数近邻数量。\n            pure_quad: 是否要求纯四边形。\n            deterministic: 是否启用确定性模式。\n\n        Returns:\n            独立的顶点及面索引数组。\n\n        Raises:\n            ValueError: 输入或目标参数非法。\n            RuntimeError: 原生计算失败或输出无效。\n    )pbdoc"' + source[end:]
     p.write_text(source, encoding="utf-8")
 
 def patch_instant_cxx20(vendor, scratch):
@@ -612,6 +617,10 @@ def main():
             p = vendor / "binding.c"
             replace(p, '    "_elkai",', '    "_lkh",')
             replace(p, "PyInit__elkai(void)", "PyInit__lkh(void)")
+            # CPython 原生接口使用 UTF-8 文档，保留上游求解器的调用行为。
+            replace(p, "solve_problem(params: str, problem: str): Solve a LKH problem.",
+                "求解内部 LKH 问题。\n\nArgs:\n    params: 求解参数文本。\n    problem: TSPLIB 问题文本。\n\nReturns:\n    一基节点路径列表。")
+            replace(p, '    "_lkh",\n    "",', '    "_lkh",\n    "LKH 旅行商求解原生模块。",')
             replace(p, '    {"_deprecated_solve", (PyCFunction) PyDeprecatedSolve, METH_VARARGS, "_deprecated_solve(matrix, runs): Solves an ATSP problem."},\n', "")
         if args.stage_native and name in ("densecrf", "instant_meshes"):
             vendor = Path(__file__).resolve().parents[1] / "src" / name / "vendor"
