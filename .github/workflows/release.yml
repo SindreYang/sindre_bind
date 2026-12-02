@@ -32,11 +32,13 @@ jobs:
           python-version: '3.12'
       - name: Check release tag matches package version
         run: python scripts/check_release.py
+      - uses: ./.github/actions/prepare-classics
       - uses: pypa/cibuildwheel@v4.2.1
         with:
           output-dir: wheelhouse
         env:
           CIBW_BUILD: ${{ matrix.cibw-build }}
+      - run: python scripts/check_classic_wheels.py wheelhouse
       - uses: actions/upload-artifact@v4
         with:
           name: release-wheels-${{ matrix.artifact }}
@@ -44,13 +46,17 @@ jobs:
           if-no-files-found: error
   source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
+    env:
+      SINDRE_REQUIRE_CLASSICS: '1'
+      SINDRE_REQUIRE_LKH: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python scripts/check_release.py
+      - uses: ./.github/actions/prepare-classics
       - run: python -m pip install build pytest
       - run: python -m build --sdist
       - run: python scripts/check_sdist.py
@@ -63,6 +69,9 @@ jobs:
           if-no-files-found: error
   ubuntu22-runtime:
     name: Ubuntu 22.04 wheel runtime (Python ${{ matrix.python }})
+    env:
+      SINDRE_REQUIRE_CLASSICS: '1'
+      SINDRE_REQUIRE_LKH: '1'
     needs: wheels
     runs-on: ubuntu-22.04
     timeout-minutes: 15

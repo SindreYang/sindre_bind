@@ -1,0 +1,71 @@
+# 经典算法性能与作用域泄漏专项验收。
+name: Classic performance and leak validation
+on:
+  push:
+    branches: [fix/classic-perf-validation, fix/classic-doc-audit]
+  pull_request:
+    paths:
+      - 'benchmarks/classic_benchmark.py'
+      - 'scripts/classic_backends.py'
+      - 'src/densecrf/**'
+      - 'src/instant_meshes/**'
+      - 'src/xatlas/**'
+      - 'src/lkh/**'
+      - '.github/workflows/classic-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    name: Classic ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [release-performance, leak-sanitizer]
+    env:
+      CC: clang-18
+      CXX: clang++-18
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      SINDRE_REQUIRE_CLASSICS: '1'
+      SINDRE_REQUIRE_LKH: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 libclang-rt-18-dev
+      - uses: ./.github/actions/prepare-classics
+      - if: matrix.mode == 'release-performance'
+        run: python -m pip install . -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_BUILD_DENSECRF=ON -Ccmake.define.SINDRE_BUILD_INSTANT_MESHES=ON -Ccmake.define.SINDRE_BUILD_LKH=ON
+      - if: matrix.mode == 'leak-sanitizer'
+        run: python -m pip install . -Ccmake.define.SINDRE_EXPECT_COMPILER=Clang -Ccmake.define.SINDRE_SANITIZERS=ON -Ccmake.build-type=Debug -Ccmake.define.SINDRE_BUILD_DENSECRF=ON -Ccmake.define.SINDRE_BUILD_INSTANT_MESHES=ON -Ccmake.define.SINDRE_BUILD_LKH=ON
+      - if: matrix.mode == 'release-performance'
+        run: python benchmarks/classic_benchmark.py --output classic-quality
+      - if: matrix.mode == 'leak-sanitizer'
+        shell: bash
+        run: |
+          mkdir -p classic-quality
+          asan="$(clang++-18 -print-file-name=libclang_rt.asan-x86_64.so)"
+          test -f "$asan"
+          # Instrument the workload children. The driver itself is not instrumented.
+          cat > classic-quality/run-leaks.py <<'PY'
+          import os, runpy, sys
+          os.environ["LD_PRELOAD"] = os.environ["SINDRE_ASAN_PRELOAD"]
+          os.environ["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
+          os.environ["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
+          os.environ["LSAN_OPTIONS"] = "exitcode=23:report_objects=0"
+          os.environ["PYTHONMALLOC"] = "malloc"
+          sys.argv = ["benchmarks/classic_benchmark.py", "--leak", "--output", "classic-quality/leaks"]
+          runpy.run_path(sys.argv[0], run_name="__main__")
+          PY
+          export SINDRE_ASAN_PRELOAD="$asan:$(g++ -print-file-name=libstdc++.so)"
+          python classic-quality/run-leaks.py 2>&1 | tee classic-quality/leak.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: classic-${{ matrix.mode }}
+          path: classic-quality/
+          if-no-files-found: error

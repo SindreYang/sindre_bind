@@ -1,5 +1,6 @@
 """检查源码发布包包含可重新构建的源码，排除缓存和预编译二进制。"""
 from pathlib import Path
+import os
 import tarfile
 
 archives = list(Path('dist').glob('*.tar.gz'))
@@ -25,6 +26,19 @@ with tarfile.open(archives[0]) as archive:
                 'src/hunyuan_cpu/mesh_inpaint/wrapper.cpp', 'src/hunyuan_cpu/rasterizer/wrapper.cpp',
                 'python/sindre_bind/mesh_inpaint.py', 'python/sindre_bind/rasterizer.py',
                 'tests/test_pymcubes.py', 'tests/test_mesh_inpaint.py', 'tests/test_rasterizer.py']
-    if invalid or any(not any(n.endswith('/' + p) for n in names) for p in required):
-        raise SystemExit(f'Invalid source distribution: {invalid}')
+    if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
+        required += ["src/require_cxx20.hpp", "src/xatlas/core/xatlas.cpp",
+                     "src/densecrf/vendor/src/densecrf.cpp",
+                     "src/densecrf/vendor/include/Eigen/Core",
+                     "src/instant_meshes/vendor/external/instant-meshes/src/batch.cpp",
+                     "src/instant_meshes/vendor/external/oneTBB/CMakeLists.txt",
+                     "src/instant_meshes/vendor/external/oneTBB/LICENSE.txt",
+                     "src/instant_meshes/vendor/external/eigen/Eigen/Core",
+                     "src/instant_meshes/vendor/external/eigen/COPYING.MPL2",
+                     "src/lkh/vendor/SRC/LKHmain.c",
+                     "src/mmgs/vendor/src/mmgs/libmmgs.c",
+                     "src/mmgs/vendor/CMakeLists.txt"]
+    missing = [p for p in required if not any(n.endswith('/' + p) for n in names)]
+    if invalid or missing:
+        raise SystemExit(f'Invalid source distribution: binaries={invalid}; missing={missing}')
 print('Source distribution is complete and contains no prebuilt binaries or caches')

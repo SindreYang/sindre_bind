@@ -1,0 +1,14 @@
+# 准备四个经典原生模块及 MMGS 固定源码。
+name: Prepare pinned classic native sources
+description: Stage the three pinned upstream source trees before building distributions.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python scripts/classic_backends.py densecrf --workspace "$RUNNER_TEMP/sindre-classics" --stage-native
+    - shell: bash
+      run: python scripts/classic_backends.py instant_meshes --workspace "$RUNNER_TEMP/sindre-classics" --stage-native
+    - shell: bash
+      run: python scripts/classic_backends.py lkh --workspace "$RUNNER_TEMP/sindre-classics" --stage-native
+    - shell: bash
+      run: python scripts/stage_mmgs.py "$RUNNER_TEMP/sindre-classics"

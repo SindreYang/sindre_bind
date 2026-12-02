@@ -10,6 +10,14 @@ import pytest
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 MODULES = {
     "sindre_bind": (),
+    "sindre_bind.densecrf": ("DenseCRF",),
+    "sindre_bind._densecrf": ("DenseCRF",),
+    "sindre_bind.instant_meshes": ("remesh",),
+    "sindre_bind._instant_meshes": ("remesh",),
+    "sindre_bind.lkh": ("solve_tsp",),
+    "sindre_bind._lkh": ("solve_problem",),
+    "sindre_bind.xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions"),
+    "sindre_bind._xatlas": ("parametrize", "Atlas", "ChartOptions", "PackOptions", "Chart"),
     "sindre_bind.pymcubes": ("marching_cubes", "smooth", "smooth_constrained", "smooth_gaussian", "signed_distance_function"),
     "sindre_bind._pymcubes": ("marching_cubes",),
     "sindre_bind.mesh_inpaint": ("inpaint_vertex_attributes", "inpaint_face_attributes", "inpaint_labels", "inpaint_probabilities", "inpaint_texture", "inpaint_vertex_colors"),
@@ -59,6 +67,13 @@ def test_runtime_docstrings(module_name):
     Args:
         module_name: 待检查的模块导入路径。
     """
+    classic = module_name.rsplit(".", 1)[-1].lstrip("_")
+    if classic in {"densecrf", "instant_meshes", "lkh"}:
+        import os
+        if importlib.util.find_spec("sindre_bind._" + classic) is None:
+            if os.environ.get("SINDRE_REQUIRE_CLASSICS") == "1":
+                pytest.fail("required backend is missing: " + classic)
+            pytest.skip("optional backend not staged: " + classic)
     if "region_push_relabel" in module_name:
         module = pytest.importorskip(module_name, exc_type=ImportError)
     else:

@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+test = ["pytest>=8", "scipy>=1.12"]
 smoothing = ["scipy>=1.12"]
 
 [project.urls]
@@ -44,12 +44,14 @@ addopts = "-ra"
 build = "cp312-* cp313-* cp314-*"
 skip = "*-musllinux* *-win32 *-manylinux_i686 *-manylinux_aarch64 *t-*"
 archs = ["auto64"]
-test-requires = ["pytest>=8", "pytest-timeout>=2.3"]
+test-requires = ["pytest>=8", "pytest-timeout>=2.3", "scipy>=1.12"]
 test-command = "python -m pytest {project}/tests -q --timeout=120"
 
 [tool.cibuildwheel.linux]
 manylinux-x86_64-image = "manylinux_2_28"
-environment = { CC = "gcc", CXX = "g++", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU" }
+environment = { CC = "gcc", CXX = "g++", SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=GNU -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }
 
 [tool.cibuildwheel.windows]
-environment = { CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC" }
+# 保留包内私有 oneTBB DLL，同时检查传递依赖。
+repair-wheel-command = "delvewheel repair --ignore-existing --analyze-existing -w {dest_dir} -v {wheel}"
+environment = { SINDRE_REQUIRE_CLASSICS = "1", SINDRE_REQUIRE_LKH = "1", CMAKE_ARGS = "-DSINDRE_EXPECT_COMPILER=MSVC -DSINDRE_BUILD_DENSECRF=ON -DSINDRE_BUILD_INSTANT_MESHES=ON -DSINDRE_BUILD_LKH=ON -DSINDRE_BUILD_XATLAS=ON" }

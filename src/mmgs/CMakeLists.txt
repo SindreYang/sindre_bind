@@ -16,6 +16,10 @@ FetchContent_Declare(sindre_mmg
   GIT_TAG 4d8232c8aebfed877935d75d4d4a67e850962422
   GIT_SUBMODULES ""
   SOURCE_SUBDIR _sindre_manual_subdirectory)
+# 完整源码包内含固定 MMG 版本，无需重新联网。
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/src/mmgs/libmmgs.c")
+  set(FETCHCONTENT_SOURCE_DIR_SINDRE_MMG "${CMAKE_CURRENT_SOURCE_DIR}/vendor")
+endif()
 FetchContent_MakeAvailable(sindre_mmg)
 # Patch a build-local copy, not the original source override.
 set(mmg_src "${CMAKE_CURRENT_BINARY_DIR}/upstream")
