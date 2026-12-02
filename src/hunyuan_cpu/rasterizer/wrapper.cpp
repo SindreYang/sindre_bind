@@ -287,9 +287,9 @@ static py::tuple accumulate_pixels(const I32& face_id,const F32& bary,const I64&
     const size_t nf=static_cast<size_t>(faces.shape(0));
     // 低维属性继续使用单遍串行快速路径；高维按通道分片。
     // 每个工作线程独占每个顶点的通道区间，不复制 N*C 累积数组。
-    const unsigned hw=std::max(1u,std::thread::hardware_concurrency());
-    size_t nt=threads?static_cast<size_t>(threads):
-        ((c>=128 && pixels>=65536)?std::min(4u,hw):1u);
+    // 同环境实测高维通道并行暂未带来收益，默认采用串行。
+    // 显式指定线程数时保留研究用并行路径。
+    size_t nt=threads?static_cast<size_t>(threads):1u;
     nt=std::max(size_t(1),std::min(nt,c/32));
     py::array_t<double> sums({vertex_count,image.shape(2)});
     py::array_t<double> weights(vertex_count);

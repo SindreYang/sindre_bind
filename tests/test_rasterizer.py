@@ -260,6 +260,9 @@ def test_backproject_parallel_consistency(channels):
     image[~result.mask]=np.nan
     a,w=r.project_to_mesh(result,F,image,4,confidence=conf,threads=1)
     b,z=r.project_to_mesh(result,F,image,4,confidence=conf,threads=4)
+    default,dw=r.project_to_mesh(result,F,image,4,confidence=conf)
+    np.testing.assert_array_equal(default,a)
+    np.testing.assert_array_equal(dw,w)
     np.testing.assert_allclose(a,b,rtol=1e-12,atol=1e-12)
     np.testing.assert_array_equal(w,z)
     assert not z[3] and not b[3].any()

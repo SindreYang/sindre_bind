@@ -235,7 +235,7 @@ def _accumulate_view(result, faces, image, vertex_count, confidence, max_output_
         vertex_count: 原始顶点数。
         confidence: 像素权重或 None。
         max_output_bytes: 累积数组字节预算。
-        threads: 反投影线程数，0 为自动选择。
+        threads: 反投影线程数，0 为默认串行策略。
     """
     ids=np.asarray(result.face_id)
     bary=np.asarray(result.barycentric)
@@ -292,7 +292,7 @@ def project_to_mesh(result, faces, image, vertex_count, *, confidence=None,
         vertex_count: 原始顶点数，包含未被观测的顶点。
         confidence: 可选非负像素权重 (H,W)，零表示忽略。
         max_output_bytes: 单视图顶点累积数组的最大字节数。
-        threads: 0 自动选择；高维按通道并行，低维保留串行路径。
+        threads: 0 或 1 使用串行；显式多线程按通道分片，低维仍采用串行。
 
     Returns:
         (attributes, weights)，连续属性为 float64；权重为零表示未观测。
@@ -315,7 +315,7 @@ def fuse_multiview(views, faces, vertex_count, *, max_output_bytes=1073741824, t
         faces: 与全部视图一致的原始三角面索引。
         vertex_count: 原始顶点数。
         max_output_bytes: 每组顶点累积数组的最大字节数。
-        threads: 每视图反投影线程数，0 自动选择。
+        threads: 每视图反投影线程数，0 为默认串行策略。
 
     Returns:
         (attributes, weights)，权重为零的顶点保持零。融合时最多同时
