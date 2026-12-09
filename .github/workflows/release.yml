@@ -121,11 +121,18 @@ jobs:
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:
+      contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          pattern: release-*
+          persist-credentials: false
+      - name: Download wheels only
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-wheels-*
           merge-multiple: true
           path: dist
+      - name: Verify PyPI payload contains wheels only
+        run: python scripts/check_pypi_wheels.py dist
       - uses: pypa/gh-action-pypi-publish@release/v1
