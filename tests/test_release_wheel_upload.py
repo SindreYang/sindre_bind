@@ -1,9 +1,13 @@
 """测试 PyPI 发布产物过滤，确保源码包不会进入上传目录。"""
 from pathlib import Path
+from runpy import run_path
 
 import pytest
 
-from scripts.check_pypi_wheels import validate_wheel_payload
+# 使用测试文件的绝对路径加载发布脚本，不依赖当前工作目录或 PYTHONPATH。
+validate_wheel_payload = run_path(
+    str(Path(__file__).resolve().parents[1] / "scripts" / "check_pypi_wheels.py")
+)["validate_wheel_payload"]
 
 
 def create_expected_wheels(directory):
@@ -23,7 +27,11 @@ def create_expected_wheels(directory):
 
 
 def test_accepts_all_expected_platform_wheels(tmp_path):
-    """六个 Linux/Windows Wheel 齐全时允许上传。"""
+    """六个 Linux/Windows Wheel 齐全时允许上传。
+
+    Args:
+        tmp_path: pytest 提供的临时发布目录。
+    """
     create_expected_wheels(tmp_path)
 
     wheels = validate_wheel_payload(tmp_path)
@@ -32,7 +40,11 @@ def test_accepts_all_expected_platform_wheels(tmp_path):
 
 
 def test_rejects_source_distribution(tmp_path):
-    """目录中出现源码包时必须阻止 PyPI 上传。"""
+    """目录中出现源码包时必须阻止 PyPI 上传。
+
+    Args:
+        tmp_path: pytest 提供的临时发布目录。
+    """
     create_expected_wheels(tmp_path)
     (tmp_path / "sindre_bind-2.0.0.tar.gz").touch()
 
@@ -41,7 +53,11 @@ def test_rejects_source_distribution(tmp_path):
 
 
 def test_rejects_missing_platform_wheel(tmp_path):
-    """缺少任意 Python 或平台 Wheel 时必须阻止上传。"""
+    """缺少任意 Python 或平台 Wheel 时必须阻止上传。
+
+    Args:
+        tmp_path: pytest 提供的临时发布目录。
+    """
     create_expected_wheels(tmp_path)
     (tmp_path / "sindre_bind-2.0.0-cp313-cp313-win_amd64.whl").unlink()
 
@@ -50,7 +66,11 @@ def test_rejects_missing_platform_wheel(tmp_path):
 
 
 def test_rejects_unexpected_wheel(tmp_path):
-    """出现矩阵之外的额外 Wheel 时必须阻止上传。"""
+    """出现矩阵之外的额外 Wheel 时必须阻止上传。
+
+    Args:
+        tmp_path: pytest 提供的临时发布目录。
+    """
     create_expected_wheels(tmp_path)
     (tmp_path / "sindre_bind-2.0.0-cp312-cp312-win32.whl").touch()
 
